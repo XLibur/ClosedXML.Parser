@@ -21,6 +21,24 @@ or Fixed.
 
 ## Unreleased
 
+### Formula parsers
+
+#### Fixed
+
+- Both parsers take the implicit intersection operator `@` before any operand, not only before a reference
+  (XLibur [#1330](https://github.com/XLibur/XLibur/issues/1330)). `@SEQUENCE(2)`, `SUM(@SEQUENCE(3))`,
+  `@{1,2}`, `@1`, `@-A1:A3`, `@(A1:A3+1)` and `@LAMBDA(x,x)(A1:A3)` were refused with an unexpected token;
+  Excel 16 accepts each, and a file stores it as `_xlfn.SINGLE(...)`. `@` binds as tightly as the unary
+  minus, so `@SEQUENCE(2)+1` is `(@SEQUENCE(2))+1`. Before a reference, its operand is still the rest of the
+  intersection. The implicit intersection can be a reference whatever its operand, so as in Excel, a union can
+  follow it and it can be an operand of a reference operator: `(@1,B1)`, `(A1,@1)`, `A1:@1` and `(@1) C1`
+  parse, and `(@1,2)`, `@1 A1`, `@SEQUENCE(2):A1` and `A1:@1 B1` don't. A sign after `@` takes a union outside
+  of an argument list, so `@-A1,B1` is `@(-(A1,B1))`.
+- A reference in braces followed by an argument list is a call, as Excel reads `(A1)(2)`. The recursive
+  descent parser refused it.
+- The ANTLR grammar reads `A1:A3` as one area, as the recursive descent parser does, not as the range of `A1`
+  and `A3`. A test builds the tree of the ANTLR parser and compares it to the tree of the recursive descent parser.
+
 ## v5.2.0 - 2026-11-03
 
 ### Formula parsers
