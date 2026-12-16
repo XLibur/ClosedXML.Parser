@@ -65,7 +65,7 @@ jobs:
           dotnet test src/ClosedXML.Parser.Tests/ClosedXML.Parser.Tests.csproj
           --configuration Release
           --no-build
-          --logger "trx;LogFileName=test-results.trx"
+          --logger "trx;LogFilePrefix=test-results"
 
       # ClosedXML and XLibur in one process, each loading its own parser (issue #59).
       - name: Test the parser alongside upstream
@@ -73,14 +73,14 @@ jobs:
           dotnet test src/ClosedXML.Parser.SideBySide.Tests/ClosedXML.Parser.SideBySide.Tests.csproj
           --configuration Release
           --no-build
-          --logger "trx;LogFileName=side-by-side-test-results.trx"
+          --logger "trx;LogFilePrefix=side-by-side-test-results"
 
       - name: Test the visualizer
         run: >
           dotnet test src/ClosedXML.Parser.Visualizer.Tests/ClosedXML.Parser.Visualizer.Tests.csproj
           --configuration Release
           --no-build
-          --logger "trx;LogFileName=visualizer-test-results.trx"
+          --logger "trx;LogFilePrefix=visualizer-test-results"
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
