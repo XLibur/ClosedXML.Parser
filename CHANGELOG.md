@@ -50,6 +50,10 @@ or Fixed.
   descent parser refused it.
 - The ANTLR grammar reads `A1:A3` as one area, as the recursive descent parser does, not as the range of `A1`
   and `A3`. A test builds the tree of the ANTLR parser and compares it to the tree of the recursive descent parser.
+- The recursive descent parser refuses a formula with a `ParsingException` when the stack of the thread runs low,
+  not only past 256 levels of nesting ([#86](https://github.com/XLibur/ClosedXML.Parser/issues/86)). A Debug
+  build under net8.0 ran out of a 1 MB stack at 239 levels of an argument, and a smaller thread runs out sooner.
+  The stack overflow took down the process, and a caller can't catch it.
 
 ## v5.2.0 - 2026-11-03
 
