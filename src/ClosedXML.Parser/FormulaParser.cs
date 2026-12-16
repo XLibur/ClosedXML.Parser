@@ -413,16 +413,16 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <para>
     /// <c>
     /// prefix_atom_expression
-    ///     : (PLUS | MINUS | INTERSECT) prefix_atom_expression
+    ///     : (PLUS | MINUS) prefix_atom_expression
     ///     | atom_expression
     ///     ;
     /// </c>
-    ///
+    /// 
     /// <c>
     /// arg_prefix_atom_expression
-    ///     : (PLUS | MINUS | INTERSECT) arg_prefix_atom_expression
+    ///     : (PLUS | MINUS) arg_prefix_atom_expression
     ///     | arg_atom_expression
-    ///     ;
+    ///     ;     
     /// </c>
     /// </para>
     /// </summary>
@@ -442,7 +442,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 op = UnaryOperation.Minus;
                 break;
             case Token.INTERSECT:
-                return PrefixImplicitIntersection(skipRangeUnion, out isPureRef);
+                // ref_expression in the grammar: the implicit intersection can be a reference, so a union can follow it.
+                var node = ImplicitIntersection(skipRangeUnion);
+                isPureRef = true;
+                return skipRangeUnion || _la != Token.COMMA ? node : RefExpression(new ReadAtom(node, start));
             default:
                 return AtomExpression(skipRangeUnion, out isPureRef);
         }
@@ -456,24 +459,32 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     }
 
     /// <summary>
-    /// Excel takes <c>@</c> before any operand, e.g. <c>@SEQUENCE(2)</c>, <c>@{1,2}</c> or <c>@-A1:A3</c>, and
-    /// <c>@SEQUENCE(2)+1</c> is <c>(@SEQUENCE(2))+1</c>. Before a reference, the operand is the rest of the
-    /// intersection, as in <c>ref_implicit_expression</c>. A union can follow, whatever the operand:
-    /// Excel takes <c>(@A1,B1)</c> and <c>(@-A1,B1)</c>.
+    /// <code>
+    /// implicit_operand
+    ///     : (PLUS | MINUS) (prefix_atom_expression | arg_prefix_atom_expression)
+    ///     | INTERSECT implicit_operand
+    ///     | ref_intersection_expression
+    ///     | constant | expression_call | OPEN_BRACE expression CLOSE_BRACE | function_call
+    ///     ;
+    /// </code>
+    /// The <c>@</c> and its operand. When a reference starts the operand, the operand is the rest of the
+    /// intersection. Otherwise it is one atom, e.g. <c>@SEQUENCE(2)</c>, and a range or an intersection can't follow:
+    /// Excel refuses <c>@1 A1</c>. A sign after <c>@</c> reads its operand as anywhere else, so <c>@-A1,B1</c> is
+    /// <c>@(-(A1,B1))</c> outside of an argument list.
     /// </summary>
-    private TNode PrefixImplicitIntersection(bool skipRangeUnion, out bool isPureRef)
+    private TNode ImplicitIntersection(bool skipRangeUnion)
     {
         var start = _tokenSource.StartIndex;
         Consume();
         EnterNesting();
-        var operand = PrefixAtomExpression(true, out isPureRef);
+        var operand = _la switch
+        {
+            Token.INTERSECT => ImplicitIntersection(skipRangeUnion),
+            Token.PLUS or Token.MINUS => PrefixAtomExpression(skipRangeUnion, out _),
+            _ => AtomExpression(true, out _),
+        };
         _nestingDepth--;
-        var node = _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), UnaryOperation.ImplicitIntersection, operand);
-        if (skipRangeUnion || _la != Token.COMMA)
-            return node;
-
-        isPureRef = true;
-        return RefExpression(new ReadAtom(node, start));
+        return _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), UnaryOperation.ImplicitIntersection, operand);
     }
 
     /// <summary>
@@ -500,7 +511,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
             isPureRef = true;
             var readAtom = new ReadAtom(functionNode, start);
-            return skipRangeUnion ? RefImplicitExpression(readAtom) : RefExpression(readAtom);
+            return skipRangeUnion ? RefImplicitExpression(true, readAtom) : RefExpression(readAtom);
         }
 
         var node = PrimaryAtomExpression(skipRangeUnion, out isPureRef);
@@ -554,17 +565,20 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                     // and thus the ' ' intersection operator be valid. Of course, braces can be
                     // very nested '(((A1))) A1:B2' and when we are entering the brace, there is
                     // no way to detect whether it is ref_expression or expression.
-                    if (isPureRef)
+                    // An argument list right after the brace makes it a call, as in expression_call: Excel
+                    // takes `(A1)(2)` and `(@LAMBDA(x,x))(1)`.
+                    if (isPureRef && (_la != Token.OPEN_BRACE || IsSpaceAfterPreviousToken()))
                     {
                         // Incorrect expectation, backtrack to the ref_expression. The node is passed
                         // on with the index it starts at, because the parser has read past it.
                         var readAtom = new ReadAtom(nestedNode, start);
                         if (skipRangeUnion)
-                            return RefImplicitExpression(readAtom);
+                            return RefImplicitExpression(true, readAtom);
 
                         return RefExpression(readAtom);
                     }
 
+                    isPureRef = false;
                     return nestedNode;
                 }
 
@@ -622,7 +636,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 if (skipRangeUnion)
                 {
                     isPureRef = true;
-                    return RefImplicitExpression();
+                    return RefImplicitExpression(true);
                 }
 
                 isPureRef = true;
@@ -633,11 +647,11 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     private TNode RefExpression(ReadAtom? readAtom = null)
     {
         var start = readAtom?.Start ?? _tokenSource.StartIndex;
-        var leftNode = RefImplicitExpression(readAtom);
+        var leftNode = RefImplicitExpression(false, readAtom);
         while (_la == Token.COMMA)
         {
             Consume();
-            var rightNode = RefImplicitExpression();
+            var rightNode = RefImplicitExpression(false);
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Union, leftNode, rightNode);
         }
 
@@ -647,59 +661,59 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <summary>
     /// <code>
     /// ref_implicit_expression
-    ///        : INTERSECT ref_implicit_expression
+    ///        : INTERSECT implicit_operand
     ///        | ref_intersection_expression
     ///        ;
     /// </code>
     /// The <c>@</c> binds looser than the range and the intersection operators, so its operand is the rest of the
     /// intersection, e.g. <c>@A1:A10 A5</c> is <c>@(A1:A10 A5)</c>.
     /// </summary>
-    private TNode RefImplicitExpression(ReadAtom? readAtom = null)
+    /// <param name="skipRangeUnion">Is the expression in the first level of an argument list, where a comma separates the arguments?</param>
+    /// <param name="readAtom">The atom read before the parser backtracked.</param>
+    private TNode RefImplicitExpression(bool skipRangeUnion, ReadAtom? readAtom = null)
     {
-        var start = readAtom?.Start ?? _tokenSource.StartIndex;
-
         // The atom was read before the parser backtracked, so an '@' after it can't be its prefix.
         if (readAtom is null && _la == Token.INTERSECT)
-        {
-            Consume();
-            EnterNesting();
-            var refNode = RefImplicitExpression();
-            _nestingDepth--;
-            return _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), UnaryOperation.ImplicitIntersection, refNode);
-        }
+            return ImplicitIntersection(skipRangeUnion);
 
-        return RefIntersectionExpression(readAtom);
+        return RefIntersectionExpression(skipRangeUnion, readAtom);
     }
 
     /// <summary>
     /// <code>
     /// ref_intersection_expression
-    ///     : ref_range_expression ((SPACE | {space at end of previous token}?) ref_range_expression)* ({space before @}? INTERSECT ref_implicit_expression)?
+    ///     : ref_range_expression ((SPACE | {space at end of previous token}?) ref_range_expression)* ref_implicit_tail?
+    ///     ;
+    ///
+    /// ref_implicit_tail
+    ///     : {space before @}? INTERSECT implicit_operand
+    ///     | COLON INTERSECT implicit_operand
     ///     ;
     /// </code>
+    /// An implicit intersection ends the intersection: it takes the rest of it, or an operand that is no reference,
+    /// and Excel refuses <c>A1:@1 B1</c>. After the range operator, its left operand is the last range.
     /// </summary>
-    private TNode RefIntersectionExpression(ReadAtom? readAtom = null)
+    private TNode RefIntersectionExpression(bool skipRangeUnion, ReadAtom? readAtom)
     {
         var start = readAtom?.Start ?? _tokenSource.StartIndex;
-        var leftNode = RefRangeExpression(readAtom);
+        var leftNode = RefRangeExpression(skipRangeUnion, readAtom, out var endsWithImplicit);
 
         // The lexer puts the whitespace after an operator into its token, so the space of `(A1) B2` is the end of
         // the `) ` CLOSE_BRACE token and there is no SPACE token for the operator. The space is the operator only
         // when a ref_atom_expression follows, e.g. the space of `(A1) + B2` belongs to no operator.
-        while (_la == Token.SPACE || (StartsRefAtomExpression(_la) && IsSpaceAfterPreviousToken()))
+        while (!endsWithImplicit && (_la == Token.SPACE || (StartsRefAtomExpression(_la) && IsSpaceAfterPreviousToken())))
         {
             if (_la == Token.SPACE)
                 Consume();
 
-            var rightNode = RefRangeExpression();
+            var rightNode = RefRangeExpression(skipRangeUnion, null, out endsWithImplicit);
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Intersection, leftNode, rightNode);
         }
 
-        // The lexer puts the space before '@' into the INTERSECT token, so the token is the intersection operator
-        // too. The implicit intersection takes the rest of the intersection, so nothing follows it here.
-        if (_la == Token.INTERSECT && TokenParser.IsSpaceBeforeAt(_input.AsSpan(), _tokenSource))
+        // The lexer puts the space before '@' into the INTERSECT token, so the token is the intersection operator too.
+        if (!endsWithImplicit && _la == Token.INTERSECT && TokenParser.IsSpaceBeforeAt(_input.AsSpan(), _tokenSource))
         {
-            var rightNode = RefImplicitExpression();
+            var rightNode = ImplicitIntersection(skipRangeUnion);
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Intersection, leftNode, rightNode);
         }
 
@@ -709,20 +723,27 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <summary>
     /// <code>
     /// ref_range_expression
-    ///     : ref_spill_expression (COLON ref_spill_expression)* (COLON INTERSECT ref_implicit_expression)?
+    ///     : ref_spill_expression (COLON ref_spill_expression)*
     ///     ;
     /// </code>
+    /// The range can end with <c>COLON INTERSECT implicit_operand</c> of <c>ref_implicit_tail</c>.
     /// </summary>
-    private TNode RefRangeExpression(ReadAtom? readAtom = null)
+    private TNode RefRangeExpression(bool skipRangeUnion, ReadAtom? readAtom, out bool endsWithImplicit)
     {
         var start = readAtom?.Start ?? _tokenSource.StartIndex;
         var leftNode = RefSpillExpression(readAtom);
+        endsWithImplicit = false;
         while (_la == Token.COLON)
         {
             Consume();
+            if (_la == Token.INTERSECT)
+            {
+                endsWithImplicit = true;
+                var implicitNode = ImplicitIntersection(skipRangeUnion);
+                return _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Range, leftNode, implicitNode);
+            }
 
-            // The implicit intersection takes the rest of the intersection, so it ends the range.
-            var rightNode = _la == Token.INTERSECT ? RefImplicitExpression() : RefSpillExpression();
+            var rightNode = RefSpillExpression();
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Range, leftNode, rightNode);
         }
 

@@ -15,6 +15,50 @@ internal static class AssertFormula
         Assert.Equal(expectedNode, node);
     }
 
+    /// <summary>
+    /// Assert that the recursive descent parser groups the operators of the formula as expected, and that the ANTLR
+    /// parser accepts the formula and builds the same tree. In the grouping, a binary operator and its operands are in
+    /// round braces, e.g. <c>(A1,B1)</c>, and the operand of a unary operator is in square braces, e.g. <c>@[A1]</c>.
+    /// </summary>
+    public static void SameTreeInBothParsers(string formula, string expectedGrouping)
+    {
+        var node = FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F());
+        Assert.Equal(expectedGrouping, Grouping(node));
+        CstParsed(formula);
+        var cstNode = CstTree.Parse(formula);
+        Assert.Equal(expectedGrouping, Grouping(cstNode));
+        Assert.Equal(node, cstNode);
+    }
+
+    /// <summary>
+    /// Assert that both parsers refuse the formula.
+    /// </summary>
+    public static void NotParsedByEitherParser(string formula)
+    {
+        Assert.Throws<ParsingException>(() => FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F()));
+        CstNotParsed(formula);
+    }
+
+    private static string Grouping(AstNode node) => node switch
+    {
+        UnaryNode { Operation: UnaryOperation.Percent } unary => $"[{Grouping(unary.Children[0])}]%",
+        UnaryNode { Operation: UnaryOperation.SpillRange } unary => $"[{Grouping(unary.Children[0])}]#",
+        UnaryNode { Operation: UnaryOperation.ImplicitIntersection } unary => $"@[{Grouping(unary.Children[0])}]",
+        UnaryNode unary => $"{unary.GetDisplayString(A1)}[{Grouping(unary.Children[0])}]",
+        BinaryNode binary => $"({Grouping(binary.Children[0])}{BinarySymbol(binary)}{Grouping(binary.Children[1])})",
+        ExpressionCallNode call => $"call[{string.Join(";", call.Children.Select(Grouping))}]",
+        FunctionNode function => $"{function.GetDisplayString(A1)}({string.Join(";", function.Children.Select(Grouping))})",
+        _ => node.GetDisplayString(A1),
+    };
+
+    private static string BinarySymbol(BinaryNode node) => node.Operation switch
+    {
+        BinaryOperation.Union => ",",
+        BinaryOperation.Intersection => " ",
+        BinaryOperation.Range => ":",
+        _ => node.GetDisplayString(A1),
+    };
+
     public static void CheckParses(string formula)
     {
         FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F());
