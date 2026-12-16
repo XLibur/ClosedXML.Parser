@@ -118,7 +118,7 @@ _Avoid_: deleted reference
 
 ## Adding to IAstFactory
 
-The library targets `net8.0`, which has default interface methods, so **a new member of
+The library targets `net8.0`, `net10.0` and `net11.0`, which all have default interface methods, so **a new member of
 `IAstFactory` ships with a default implementation and is not a breaking change**. The default
 has to answer the way the library answered before the member existed, so an implementer that
 never hears of it keeps getting what it always got.

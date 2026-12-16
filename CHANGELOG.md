@@ -62,6 +62,15 @@ or Fixed.
   build under net8.0 ran out of a 1 MB stack at 239 levels of an argument, and a smaller thread runs out sooner.
   The stack overflow took down the process, and a caller can't catch it.
 
+### Packaging and tooling
+
+#### Changed
+
+- The package targets `net8.0`, `net10.0` and `net11.0`, where it targeted `net8.0` alone
+  ([#90](https://github.com/XLibur/ClosedXML.Parser/issues/90)). A consumer on .NET 10 or .NET 11 gets a build
+  for its runtime, and the tests run each build on its own runtime. The minimum is still .NET 8. The repository
+  builds with the .NET 11 SDK, and CI requires the tests to pass on .NET 11.
+
 ## v5.2.0 - 2026-11-03
 
 ### Formula parsers

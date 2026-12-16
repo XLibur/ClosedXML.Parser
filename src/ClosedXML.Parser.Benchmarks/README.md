@@ -18,7 +18,7 @@ dotnet run -c Release -f net10.0 --project src/ClosedXML.Parser.Benchmarks -- --
 
 * To run one class, filter by its name: `--filter "*ParsingBenchmarks*"`.
 * To get a fast result that is less accurate, add `--job short`.
-* To compare runtimes, add `--runtimes net8.0 net10.0`.
+* To compare runtimes, add `--runtimes net8.0 net10.0 net11.0`.
 * To list the benchmarks without running them, use `--list flat`.
 
 BenchmarkDotNet writes the reports to *BenchmarkDotNet.Artifacts* in the current directory.
