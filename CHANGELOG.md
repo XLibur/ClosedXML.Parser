@@ -40,6 +40,9 @@ or Fixed.
 - A parse checks whether a called function is built in about three times as fast. The check upper-cased the name
   and searched the table of built-in names on each call, about 57 ns; a thread now keeps the answer for the names it
   checked last, so a name checked again costs about 18 ns. Over the Enron sample, a parse is a few percent faster.
+- A parse of an A1 formula with no column span, such as `A:B`, skips the search for a `LET` name or a `LAMBDA`
+  parameter before a cell, e.g. the `r` of `r:A3`. The search checked each pair of tokens on every parse and took
+  about 3.5% of the time of a parse; looking for a span first halves that.
 
 #### Fixed
 
