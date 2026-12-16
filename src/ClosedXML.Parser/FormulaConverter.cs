@@ -1,4 +1,4 @@
-using System.Text;
+﻿
 using JetBrains.Annotations;
 
 namespace XLibur.Parser;
@@ -77,30 +77,12 @@ public static class FormulaConverter
     private static string Modify(string formula, string sheet, int row, int col, bool isA1, FormulaModifier modifier)
     {
         var ctx = new ModContext(formula, sheet, row, col, isA1, modifier);
-        var modifiedFormula = isA1
-            ? FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaA1(formula, ctx, FormulaModifier.Factory)
-            : FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaR1C1(formula, ctx, FormulaModifier.Factory);
-        return Normalize(modifiedFormula, formula);
-    }
+        if (isA1)
+            FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaA1(formula, ctx, FormulaModifier.Factory);
+        else
+            FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaR1C1(formula, ctx, FormulaModifier.Factory);
 
-    private static string Normalize(TransformedSymbol transformedFormula, string originalFormula)
-    {
-        // The whitespace around a formula is outside its root node: the parser trims the end before
-        // lexing, because a space is the intersection operator, and skips a leading space token. So
-        // neither is copied with the nodes and both are put back here.
-        var trimmed = originalFormula.TrimEnd();
-        var endLength = originalFormula.Length - trimmed.Length;
-        var trimmedEnd = originalFormula.AsSpan().Slice(trimmed.Length, endLength);
-        var start = transformedFormula.OriginalRange.Start;
-        if (start == 0)
-            return transformedFormula.ToString(trimmedEnd);
-
-        var body = transformedFormula.AsSpan();
-        return new StringBuilder(start + body.Length + endLength)
-            .Append(originalFormula.AsSpan().Slice(0, start))
-            .Append(body)
-            .Append(trimmedEnd)
-            .ToString();
+        return ctx.ApplyEdits();
     }
 
     private sealed class ToR1C1Modifier : FormulaModifier

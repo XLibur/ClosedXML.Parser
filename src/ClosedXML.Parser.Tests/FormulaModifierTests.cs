@@ -201,6 +201,10 @@ public class FormulaModifierTests
     [Theory]
     [InlineData("Old!F(5)", "Old", null, "#REF!")]
     [InlineData("Old!F(7)", "Old", "Shiny", "Shiny!F(7)")]
+    [InlineData("Old!F()", "Old", "Shiny", "Shiny!F()")]
+    [InlineData("Old!F(Old!A1, B1)", "Old", null, "#REF!")]
+    [InlineData("SUM(Old!F(Old!A1), Old!B2, 3)", "Old", null, "SUM(#REF!, #REF!, 3)")]
+    [InlineData("Old!F(Old!A1, Old!B1)", "Old", "Shiny", "Shiny!F(Shiny!A1, Shiny!B1)")]
     public void SheetFunction_can_modify_sheet(string formula, string oldSheetName, string? newSheetName, string modifiedFormula)
     {
         var modifier = new SheetModifier { SheetMap = { { oldSheetName, newSheetName } } };

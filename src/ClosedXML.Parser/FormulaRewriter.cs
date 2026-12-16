@@ -21,11 +21,6 @@ public partial class FormulaModifier
     /// </remarks>
     private sealed class Rewriter : IAstFactory<TransformedSymbol, TransformedSymbol, ModContext>
     {
-        // 1 quote on left, 1 quote on right size and at most 4 quotes inside.
-        private const int QUOTE_RESERVE = 6;
-        private const int SHEET_SEPARATOR_LEN = 1;
-        private const int BOOK_PREFIX_LEN = 3;
-        private const int MAX_R1_C1_LEN = 20;
         private const string REF_ERROR = "#REF!";
         private const string BANG_REF_ERROR = "!#REF!";
 
@@ -74,68 +69,43 @@ public partial class FormulaModifier
 
         public TransformedSymbol LogicalValue(ModContext ctx, SymbolRange range, bool value)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol NumberValue(ModContext ctx, SymbolRange range, double value)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol TextValue(ModContext ctx, SymbolRange range, string text)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ErrorValue(ModContext ctx, SymbolRange range, ReadOnlySpan<char> error)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ArrayNode(ModContext ctx, SymbolRange range, int rows, int columns, IReadOnlyList<TransformedSymbol> elements)
         {
-            if (AllOriginal(elements))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var sb = new StringBuilder(2 + TotalLength(elements) + elements.Count);
-            sb.AppendStartFragment(ctx, range, elements[0]);
-            var i = 0;
-            sb.Append(elements[i++].AsSpan());
-            for (var col = 1; col < columns; ++col)
-            {
-                sb.AppendMiddleFragment(ctx, elements[i - 1], elements[i]);
-                sb.Append(elements[i++].AsSpan());
-            }
-
-            for (var row = 1; row < rows; ++row)
-            {
-                sb.AppendMiddleFragment(ctx, elements[i - 1], elements[i]);
-                sb.Append(elements[i++].AsSpan());
-                for (var col = 1; col < columns; ++col)
-                {
-                    sb.AppendMiddleFragment(ctx, elements[i - 1], elements[i]);
-                    sb.Append(elements[i++].AsSpan());
-                }
-            }
-
-            sb.AppendEndFragment(ctx, range, elements[elements.Count - 1]);
-            return TransformedSymbol.ToText(ctx.Formula, range, sb.ToString());
+            return Combine(range, AllOriginal(elements));
         }
 
         public TransformedSymbol BlankNode(ModContext ctx, SymbolRange range)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol LogicalNode(ModContext ctx, SymbolRange range, bool value)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ErrorNode(ModContext ctx, SymbolRange range, ReadOnlySpan<char> error)
         {
             if (range.Length == error.Length)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
             // `#REF!A1` and `#REF!#REF!` are an invalid formula that Excel can't parse. It is displayed,
             // but likely only because it is a serialization of internal structures. When a sheet is
@@ -143,56 +113,55 @@ public partial class FormulaModifier
             // one part that is written again although nothing changed it.
             var symbol = ctx.Formula.AsSpan().Slice(range.Start, range.Length);
             if (symbol.StartsWith(REF_ERROR.AsSpan(), StringComparison.OrdinalIgnoreCase))
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             // A bang reference to a deleted cell, `!#REF!`, has no sheet to modify.
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol SheetErrorNode(ModContext ctx, SymbolRange range, int? workbookIndex, string sheet, ReadOnlySpan<char> error)
         {
             // A sheet of another workbook isn't modified.
             if (workbookIndex is not null)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
             var modifiedSheet = ModifySheet(ctx, sheet);
             if (modifiedSheet == sheet)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
             // A sheet error names a sheet that is still there. Once that sheet is gone too, nothing is
             // left to name, and Excel saves such a reference as a plain `#REF!` - writing the error
             // behind a deleted prefix would give `#REF!#REF!`, a formula Excel can't read. See ErrorNode.
             if (modifiedSheet is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
-            var sb = new StringBuilder(sheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + error.Length);
-            var nodeText = sb.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(error).ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(error);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol NumberNode(ModContext ctx, SymbolRange range, double value)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol TextNode(ModContext ctx, SymbolRange range, string text)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol Reference(ModContext ctx, SymbolRange range, ReferenceArea reference)
         {
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(MAX_R1_C1_LEN)
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol SheetReference(ModContext ctx, SymbolRange range, string sheet, ReferenceArea reference)
@@ -200,32 +169,32 @@ public partial class FormulaModifier
             var modifiedSheet = ModifySheet(ctx, sheet);
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedSheet is null || modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedSheet == sheet && modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(sheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + MAX_R1_C1_LEN)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(modifiedSheet))
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol BangReference(ModContext ctx, SymbolRange range, ReferenceArea reference)
         {
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, BANG_REF_ERROR);
+                return ctx.Replace(range, BANG_REF_ERROR);
 
             if (modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(SHEET_SEPARATOR_LEN + MAX_R1_C1_LEN)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Bang)
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol Reference3D(ModContext ctx, SymbolRange range, string firstSheet, string lastSheet, ReferenceArea reference)
@@ -233,18 +202,18 @@ public partial class FormulaModifier
             var modifiedSheets = ModifySheetRange(ctx, firstSheet, lastSheet);
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedSheets is null || modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             var modifiedFirstSheet = modifiedSheets.Value.FirstSheet;
             var modifiedLastSheet = modifiedSheets.Value.LastSheet;
             if (modifiedFirstSheet == firstSheet && modifiedLastSheet == lastSheet && modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(modifiedFirstSheet.Length + QUOTE_RESERVE + modifiedLastSheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + MAX_R1_C1_LEN)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Range(modifiedFirstSheet, modifiedLastSheet))
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalSheetReference(ModContext ctx, SymbolRange range, int workbookIndex, string sheet, ReferenceArea reference)
@@ -252,16 +221,16 @@ public partial class FormulaModifier
             // The sheet is a sheet of another workbook, so it isn't modified.
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(BOOK_PREFIX_LEN + sheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + MAX_R1_C1_LEN)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(sheet, workbookIndex))
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalReference3D(ModContext ctx, SymbolRange range, int workbookIndex, string firstSheet, string lastSheet, ReferenceArea reference)
@@ -269,225 +238,167 @@ public partial class FormulaModifier
             // The sheets are sheets of another workbook, so they aren't modified.
             var modifiedReference = ctx.Modifier.ModifyRef(ctx, reference);
             if (modifiedReference is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedReference.Value == reference)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(BOOK_PREFIX_LEN + firstSheet.Length + QUOTE_RESERVE + lastSheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + MAX_R1_C1_LEN)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Range(firstSheet, lastSheet, workbookIndex))
-                .AppendRef(modifiedReference.Value)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol Function(ModContext ctx, SymbolRange range, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
         {
             var modifiedFunction = ctx.Modifier.ModifyFunction(ctx, functionName);
-            var nameChanged = !modifiedFunction.SequenceEqual(functionName);
-            if (!nameChanged && AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            if (!modifiedFunction.SequenceEqual(functionName))
+            {
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.Append(modifiedFunction);
+                return ReplaceCallee(ctx, range, arguments, replacement);
+            }
 
-            var sb = new StringBuilder(modifiedFunction.Length + 2 + TotalLength(arguments) + arguments.Count);
-            if (nameChanged)
-                sb.Append(modifiedFunction);
-            else
-                sb.AppendOriginalCallee(ctx, range, arguments);
-
-            var nodeText = sb.AppendArguments(ctx, range, arguments).ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, AllOriginal(arguments));
         }
 
         public TransformedSymbol Function(ModContext ctx, SymbolRange range, string sheetName, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
         {
             var modifiedSheet = ModifySheet(ctx, sheetName);
             if (modifiedSheet is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
-            var sheetChanged = modifiedSheet != sheetName;
-            if (!sheetChanged && AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            if (modifiedSheet != sheetName)
+            {
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(functionName);
+                return ReplaceCallee(ctx, range, arguments, replacement);
+            }
 
-            var sb = new StringBuilder(sheetName.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + functionName.Length + 2 + TotalLength(arguments) + arguments.Count);
-            if (sheetChanged)
-                sb.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(functionName);
-            else
-                sb.AppendOriginalCallee(ctx, range, arguments);
-
-            var nodeText = sb.AppendArguments(ctx, range, arguments).ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, AllOriginal(arguments));
         }
 
         public TransformedSymbol ExternalFunction(ModContext ctx, SymbolRange range, int workbookIndex, string sheetName, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
         {
             // The sheet is a sheet of another workbook, so nothing before the arguments can change.
-            if (AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(BOOK_PREFIX_LEN + sheetName.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + functionName.Length + 2 + TotalLength(arguments) + arguments.Count)
-                .AppendOriginalCallee(ctx, range, arguments)
-                .AppendArguments(ctx, range, arguments)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, AllOriginal(arguments));
         }
 
         public TransformedSymbol ExternalFunction(ModContext ctx, SymbolRange range, int workbookIndex, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
         {
             // The function is a function of another workbook, so nothing before the arguments can change.
-            if (AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(BOOK_PREFIX_LEN + functionName.Length + 2 + TotalLength(arguments) + arguments.Count)
-                .AppendOriginalCallee(ctx, range, arguments)
-                .AppendArguments(ctx, range, arguments)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, AllOriginal(arguments));
         }
 
         public TransformedSymbol CellFunction(ModContext ctx, SymbolRange range, RowCol cell, IReadOnlyList<TransformedSymbol> arguments)
         {
             var modifiedCell = ctx.Modifier.ModifyCellFunction(ctx, cell);
             if (modifiedCell is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
-            var cellChanged = modifiedCell.Value != cell;
-            if (!cellChanged && AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            if (modifiedCell.Value != cell)
+            {
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.AppendRef(modifiedCell.Value);
+                return ReplaceCallee(ctx, range, arguments, replacement);
+            }
 
-            var sb = new StringBuilder(MAX_R1_C1_LEN + SHEET_SEPARATOR_LEN + TotalLength(arguments));
-            if (cellChanged)
-                sb.AppendRef(modifiedCell.Value);
-            else
-                sb.AppendOriginalCallee(ctx, range, arguments);
-
-            var nodeText = sb.AppendArguments(ctx, range, arguments).ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, AllOriginal(arguments));
         }
 
         public TransformedSymbol StructureReference(ModContext ctx, SymbolRange range, StructuredReferenceArea area, string? firstColumn, string? lastColumn)
         {
             // Nothing in a structured reference without a table can be modified.
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol StructureReference(ModContext ctx, SymbolRange range, string table, StructuredReferenceArea area, string? firstColumn, string? lastColumn)
         {
             var modifiedTable = ctx.Modifier.ModifyTable(ctx, table);
             if (modifiedTable is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedTable == table)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = modifiedTable + GetIntraTableReference(area, firstColumn, lastColumn);
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.Append(modifiedTable).Append(GetIntraTableReference(area, firstColumn, lastColumn));
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalStructureReference(ModContext ctx, SymbolRange range, int workbookIndex, string table, StructuredReferenceArea area, string? firstColumn, string? lastColumn)
         {
             // The table is a table of another workbook, so it isn't modified.
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol Name(ModContext ctx, SymbolRange range, string name)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol SheetName(ModContext ctx, SymbolRange range, string sheet, string name)
         {
             var modifiedSheet = ModifySheet(ctx, sheet);
             if (modifiedSheet is null)
-                return TransformedSymbol.ToText(ctx.Formula, range, REF_ERROR);
+                return ctx.Replace(range, REF_ERROR);
 
             if (modifiedSheet == sheet)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+                return TransformedSymbol.CopyOriginal(range);
 
-            var nodeText = new StringBuilder(sheet.Length + QUOTE_RESERVE + SHEET_SEPARATOR_LEN + name.Length)
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(modifiedSheet))
-                .Append(name)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+                .Append(name);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol BangName(ModContext ctx, SymbolRange range, string name)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ExternalName(ModContext ctx, SymbolRange range, int workbookIndex, string name)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ExternalSheetName(ModContext ctx, SymbolRange range, int workbookIndex, string sheet, string name)
         {
             // The sheet is a sheet of another workbook, so it isn't modified.
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol ExternalDynamicDataExchange(ModContext ctx, SymbolRange range, int workbookIndex, string item)
         {
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol DynamicDataExchange(ModContext ctx, SymbolRange range, string application, string topic, string item)
         {
             // The prefix is the application and the topic of a DDE link, not a sheet, so a sheet rename doesn't apply.
-            return TransformedSymbol.CopyOriginal(ctx.Formula, range);
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol BinaryNode(ModContext ctx, SymbolRange range, BinaryOperation operation, TransformedSymbol leftNode, TransformedSymbol rightNode)
         {
-            if (leftNode.IsOriginal && rightNode.IsOriginal)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(leftNode.Length + rightNode.OriginalRange.Start - leftNode.OriginalRange.End + rightNode.Length)
-                .AppendStartFragment(ctx, range, leftNode)
-                .Append(leftNode.AsSpan())
-                .AppendMiddleFragment(ctx, leftNode, rightNode)
-                .Append(rightNode.AsSpan())
-                .AppendEndFragment(ctx, range, rightNode)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, leftNode.IsOriginal && rightNode.IsOriginal);
         }
 
         public TransformedSymbol Unary(ModContext ctx, SymbolRange range, UnaryOperation operation, TransformedSymbol node)
         {
-            if (node.IsOriginal)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(node.Length + 1)
-                .AppendStartFragment(ctx, range, node)
-                .Append(node.AsSpan())
-                .AppendEndFragment(ctx, range, node)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, node.IsOriginal);
         }
 
         public TransformedSymbol ExpressionCall(ModContext ctx, SymbolRange range, TransformedSymbol target, IReadOnlyList<TransformedSymbol> arguments)
         {
-            if (target.IsOriginal && AllOriginal(arguments))
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(target.Length + 2 + TotalLength(arguments) + arguments.Count)
-                .Append(target.AsSpan())
-                .AppendArguments(ctx, range, arguments)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, target.IsOriginal && AllOriginal(arguments));
         }
 
         public TransformedSymbol Nested(ModContext ctx, SymbolRange range, TransformedSymbol node)
         {
-            if (node.IsOriginal)
-                return TransformedSymbol.CopyOriginal(ctx.Formula, range);
-
-            var nodeText = new StringBuilder(node.Length + 2)
-                .AppendStartFragment(ctx, range, node)
-                .Append(node.AsSpan())
-                .AppendEndFragment(ctx, range, node)
-                .ToString();
-            return TransformedSymbol.ToText(ctx.Formula, range, nodeText);
+            return Combine(range, node.IsOriginal);
         }
 
         /// <summary>
@@ -505,19 +416,27 @@ public partial class FormulaModifier
         }
 
         /// <summary>
-        /// How many characters the nodes hold together, to size the builder that writes them.
+        /// A node whose own text is copied: it changed only if a node inside it did.
         /// </summary>
-        /// <remarks>
-        /// Indexed rather than summed with LINQ: the list is an interface, so an enumerator over it
-        /// is boxed, and this runs once per node written.
-        /// </remarks>
-        private static int TotalLength(IReadOnlyList<TransformedSymbol> nodes)
+        private static TransformedSymbol Combine(SymbolRange range, bool allOriginal)
         {
-            var total = 0;
-            for (var i = 0; i < nodes.Count; ++i)
-                total += nodes[i].Length;
+            return allOriginal ? TransformedSymbol.CopyOriginal(range) : TransformedSymbol.Changed(range);
+        }
 
-            return total;
+        /// <summary>
+        /// Replace the callee of a call, everything before the brace of its argument list. The arguments keep
+        /// their own replacements.
+        /// </summary>
+        private static TransformedSymbol ReplaceCallee(ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments, ModContext.Replacement replacement)
+        {
+            var argumentsStart = arguments.Count == 0 ? range.End : arguments[0].OriginalRange.Start;
+            var formula = ctx.Formula;
+            var braceIdx = argumentsStart - 1;
+            while (formula[braceIdx] != '(')
+                braceIdx--;
+
+            ctx.ReplaceCallee(range.Start, braceIdx, replacement);
+            return TransformedSymbol.Changed(range);
         }
 
         private static string GetIntraTableReference(StructuredReferenceArea area, string? firstColumn, string? lastColumn)

@@ -1,4 +1,4 @@
-using XLibur.Parser.Rolex;
+﻿using XLibur.Parser.Rolex;
 
 namespace XLibur.Parser;
 
@@ -9,10 +9,7 @@ namespace XLibur.Parser;
 /// </summary>
 internal interface IReferenceStyle
 {
-    /// <summary>
-    /// The DFA table the lexer has to use for this reference style.
-    /// </summary>
-    int[] DfaTable { get; }
+    LexerDfa Dfa { get; }
 
     /// <summary>
     /// Extract the reference from a <c>A1_CELL</c>, <c>A1_SPAN_REFERENCE</c> or <c>BANG_REFERENCE</c> token.

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using XLibur.Parser.Rolex;
 using static XLibur.Parser.ReferenceAxisType;
 
@@ -47,7 +47,7 @@ internal static class TokenParser
     internal static string ParseName(ReadOnlySpan<char> formula, Token token)
     {
         Debug.Assert(token.SymbolId == Token.NAME);
-        return Text(formula, token).ToString();
+        return StringCache.Get(Text(formula, token));
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ internal static class TokenParser
     {
         Debug.Assert(token.SymbolId == Token.BANG_NAME);
         var nameText = Text(formula, token).Slice(1);
-        name = nameText.ToString();
+        name = StringCache.Get(nameText);
         return !nameText.Equals("TRUE".AsSpan(), StringComparison.OrdinalIgnoreCase) &&
                !nameText.Equals("FALSE".AsSpan(), StringComparison.OrdinalIgnoreCase);
     }
@@ -319,7 +319,7 @@ internal static class TokenParser
     {
         var firstTick = input.IndexOf('\'');
         if (firstTick < 0)
-            return input.ToString();
+            return StringCache.Get(input);
 
         Span<char> buffer = input.Length <= MaxStackAllocChars
             ? stackalloc char[MaxStackAllocChars]
@@ -339,7 +339,7 @@ internal static class TokenParser
                 inputIdx++;
         }
 
-        return buffer.Slice(0, bufferIdx).ToString();
+        return StringCache.Get(buffer.Slice(0, bufferIdx));
     }
 
     private static ReadOnlySpan<char> Text(ReadOnlySpan<char> formula, Token token) => formula.Slice(token.StartIndex, token.Length);
@@ -699,14 +699,26 @@ internal static class TokenParser
     /// </remarks>
     private static int GetStructuredName(ReadOnlySpan<char> input, int startIdx, out string columnName, bool stopAtRange = true)
     {
+        var bracketed = input[startIdx] == '[';
+        var i = startIdx + (bracketed ? 1 : 0);
+        var nameStart = i;
+        var endsAtColon = stopAtRange && !bracketed;
+        var c = input[i];
+        while (c is not (']' or '\'') && (!endsAtColon || c is not ':'))
+            c = input[++i];
+
+        if (c != '\'')
+        {
+            columnName = StringCache.Get(input.Slice(nameStart, i - nameStart));
+            return i + (c == ']' ? 1 : 0);
+        }
+
+        // A tick escapes the char after it, so the name is copied without the ticks.
         Span<char> buffer = input.Length <= MaxStackAllocChars
             ? stackalloc char[MaxStackAllocChars]
             : new char[input.Length];
-        var bufferIdx = 0;
-        var bracketed = input[startIdx] == '[';
-        var i = startIdx + (bracketed ? 1 : 0);
-        var endsAtColon = stopAtRange && !bracketed;
-        var c = input[i];
+        input.Slice(nameStart, i - nameStart).CopyTo(buffer);
+        var bufferIdx = i - nameStart;
         for (; c is not ']' && (!endsAtColon || c is not ':'); c = input[++i])
         {
             if (c == '\'')
@@ -715,7 +727,7 @@ internal static class TokenParser
             buffer[bufferIdx++] = c;
         }
 
-        columnName = buffer.Slice(0, bufferIdx).ToString();
+        columnName = StringCache.Get(buffer.Slice(0, bufferIdx));
         return i + (c == ']' ? 1 : 0); // char after last bracket
     }
 
@@ -774,7 +786,7 @@ internal static class TokenParser
 
     private sealed class A1ReferenceStyle : IReferenceStyle
     {
-        public int[] DfaTable => RolexA1Dfa.DfaTable;
+        public LexerDfa Dfa => LexerDfa.A1;
 
         public ReferenceArea ParseReference(ReadOnlySpan<char> formula, Token token) => ParseA1Reference(ReferenceText(formula, token));
 
@@ -788,7 +800,7 @@ internal static class TokenParser
 
     private sealed class R1C1ReferenceStyle : IReferenceStyle
     {
-        public int[] DfaTable => RolexR1C1Dfa.DfaTable;
+        public LexerDfa Dfa => LexerDfa.R1C1;
 
         public ReferenceArea ParseReference(ReadOnlySpan<char> formula, Token token) => ParseR1C1Reference(ReferenceText(formula, token));
 

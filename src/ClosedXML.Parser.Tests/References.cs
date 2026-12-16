@@ -11,7 +11,7 @@ internal static class References
     /// </summary>
     public static ReferenceArea ReadCorners(IReferenceStyle style, string text)
     {
-        var corners = RolexLexer.GetTokens(text.AsSpan(), style.DfaTable)
+        var corners = RolexLexer.GetTokens(text.AsSpan(), style.Dfa)
             .Where(token => token.SymbolId is Token.A1_CELL or Token.A1_SPAN_REFERENCE)
             .Select(token => style.ParseReference(text, token))
             .ToList();

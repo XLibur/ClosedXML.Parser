@@ -24,7 +24,7 @@ internal class RolexLexer
     /// once it has read them. The caller must give the list back with <see cref="ReturnTokens"/> and
     /// must not use it afterwards.
     /// </summary>
-    internal static List<Token> RentTokens(ReadOnlySpan<char> formula, int[] lexerDfa)
+    internal static List<Token> RentTokens(ReadOnlySpan<char> formula, LexerDfa lexerDfa)
     {
         var tokens = t_tokens ?? new List<Token>();
         t_tokens = null;
@@ -47,7 +47,7 @@ internal class RolexLexer
     /// <param name="formula">Formula to parse.</param>
     public static List<Token> GetTokensA1(ReadOnlySpan<char> formula)
     {
-        return GetTokens(formula, RolexA1Dfa.DfaTable);
+        return GetTokens(formula, LexerDfa.A1);
     }
 
     /// <summary>
@@ -56,10 +56,10 @@ internal class RolexLexer
     /// <param name="formula">Formula to parse.</param>
     public static List<Token> GetTokensR1C1(ReadOnlySpan<char> formula)
     {
-        return GetTokens(formula, RolexR1C1Dfa.DfaTable);
+        return GetTokens(formula, LexerDfa.R1C1);
     }
 
-    internal static List<Token> GetTokens(ReadOnlySpan<char> formula, int[] lexerDfa)
+    internal static List<Token> GetTokens(ReadOnlySpan<char> formula, LexerDfa lexerDfa)
     {
         var tokens = new List<Token>();
         GetTokens(formula, lexerDfa, tokens);
@@ -69,7 +69,7 @@ internal class RolexLexer
     /// <summary>
     /// Get all tokens for a formula into <paramref name="tokens"/>, replacing what the list held.
     /// </summary>
-    internal static void GetTokens(ReadOnlySpan<char> formula, int[] lexerDfa, List<Token> tokens)
+    internal static void GetTokens(ReadOnlySpan<char> formula, LexerDfa lexerDfa, List<Token> tokens)
     {
         tokens.Clear();
         for (var i = 0; i < formula.Length;)
@@ -114,14 +114,9 @@ internal class RolexLexer
     /// </summary>
     /// <param name="input">Formula to read from.</param>
     /// <param name="startIdx">Index of the first char of the token.</param>
-    /// <param name="dfaTable">
-    /// A table in the flat layout Rolex emits. A state starts at an offset and holds its accept
-    /// symbol (-1 for none), its transition count, then each transition as a destination offset, a
-    /// range count and that many (min, max) pairs, sorted by min. The start state is at offset 0.
-    /// </param>
-    internal static (int SymbolId, int Length) GetToken(ReadOnlySpan<char> input, int startIdx, int[] dfaTable)
+    internal static (int SymbolId, int Length) GetToken(ReadOnlySpan<char> input, int startIdx, LexerDfa dfa)
     {
-        var dfaState = 0;
+        var dfaState = LexerDfa.StartState;
 
         // Best token and its length found so far
         var symbolId = Token.ErrorSymbolId;
@@ -131,7 +126,7 @@ internal class RolexLexer
         {
             var ch = Next(input, ref idx);
 
-            var nextDfaState = FindTransition(dfaTable, dfaState, ch);
+            var nextDfaState = dfa.Next(dfaState, ch);
 
             // No valid transition was found from dfaState
             if (nextDfaState == -1)
@@ -146,7 +141,7 @@ internal class RolexLexer
 
             // There is a valid transition.
             dfaState = nextDfaState;
-            var currentSymbolId = dfaTable[dfaState];
+            var currentSymbolId = dfa.Accept(dfaState);
 
             // The substring from startIdx to the current idx are a valid token
             if (currentSymbolId != -1)
@@ -167,37 +162,5 @@ internal class RolexLexer
         // symbol, e.g. `"Text ` without the ending. This method is not called when lexer is at the end of
         // a stream, thus it has to be an error.
         return (Token.ErrorSymbolId, 0);
-    }
-
-    /// <summary>
-    /// Find the offset of the state that <paramref name="ch"/> leads to from the state at
-    /// <paramref name="state"/>, or -1 if no transition takes it.
-    /// </summary>
-    private static int FindTransition(int[] dfaTable, int state, int ch)
-    {
-        var transitionCount = dfaTable[state + 1];
-        var pos = state + 2;
-        for (var t = 0; t < transitionCount; ++t)
-        {
-            var destination = dfaTable[pos];
-            var rangeCount = dfaTable[pos + 1];
-            pos += 2;
-            for (var r = 0; r < rangeCount; ++r)
-            {
-                // Ranges of a transition are sorted, so a char below this one is below the rest.
-                if (ch < dfaTable[pos])
-                {
-                    pos += (rangeCount - r) * 2;
-                    break;
-                }
-
-                if (ch <= dfaTable[pos + 1])
-                    return destination;
-
-                pos += 2;
-            }
-        }
-
-        return -1;
     }
 }

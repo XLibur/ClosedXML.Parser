@@ -14,8 +14,8 @@ public class ReferenceStyleTests
     public void Each_style_lexes_with_its_own_table()
     {
         // R7C3 is a reference in R1C1 and a name in A1, so the two tables disagree about it.
-        var a1 = RolexLexer.GetTokens("R7C3".AsSpan(), TokenParser.A1Style.DfaTable);
-        var r1c1 = RolexLexer.GetTokens("R7C3".AsSpan(), TokenParser.R1C1Style.DfaTable);
+        var a1 = RolexLexer.GetTokens("R7C3".AsSpan(), TokenParser.A1Style.Dfa);
+        var r1c1 = RolexLexer.GetTokens("R7C3".AsSpan(), TokenParser.R1C1Style.Dfa);
 
         Assert.NotEqual(a1[0].SymbolId, r1c1[0].SymbolId);
     }
