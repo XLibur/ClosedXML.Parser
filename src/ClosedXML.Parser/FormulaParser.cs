@@ -276,122 +276,54 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
     private TNode Expression(bool skipRangeUnion, out bool isPureRef)
     {
-        var start = _tokenSource.StartIndex;
-        var leftNode = ConcatExpression(skipRangeUnion, out isPureRef);
-        while (true)
-        {
-            BinaryOperation cmpOp;
-            switch (_la)
-            {
-                case Token.GREATER_OR_EQUAL_THAN:
-                    cmpOp = BinaryOperation.GreaterOrEqualThan;
-                    break;
-                case Token.LESS_OR_EQUAL_THAN:
-                    cmpOp = BinaryOperation.LessOrEqualThan;
-                    break;
-                case Token.LESS_THAN:
-                    cmpOp = BinaryOperation.LessThan;
-                    break;
-                case Token.GREATER_THAN:
-                    cmpOp = BinaryOperation.GreaterThan;
-                    break;
-                case Token.NOT_EQUAL:
-                    cmpOp = BinaryOperation.NotEqual;
-                    break;
-                case Token.EQUAL:
-                    cmpOp = BinaryOperation.Equal;
-                    break;
-                default:
-                    return leftNode;
-            }
-
-            Consume();
-            isPureRef = false;
-
-            var rightNode = ConcatExpression(skipRangeUnion, out _);
-            leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), cmpOp, leftNode, rightNode);
-        }
+        return BinaryExpression(LowestBinaryLevel, skipRangeUnion, out isPureRef);
     }
 
-    private TNode ConcatExpression(bool skipRangeUnion, out bool isPureRef)
+    /// <summary>
+    /// The binary operators of the grammar by precedence, from <c>expression</c> (comparison) down to
+    /// <c>pow_expression</c>.
+    /// </summary>
+    /// <param name="skipRangeUnion">Is the expression in the first level of an argument list?</param>
+    /// <param name="isPureRef">Is the expression of the node a reference expression?</param>
+    private TNode BinaryExpression(int minLevel, bool skipRangeUnion, out bool isPureRef)
     {
         var start = _tokenSource.StartIndex;
-        var leftNode = AdditiveExpression(skipRangeUnion, out isPureRef);
-        while (_la == Token.CONCAT)
-        {
-            Consume();
-            isPureRef = false;
-            var rightNode = AdditiveExpression(skipRangeUnion, out _);
-            leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Concat, leftNode, rightNode);
-        }
-
-        return leftNode;
-    }
-    private TNode AdditiveExpression(bool skipRangeUnion, out bool isPureRef)
-    {
-        var start = _tokenSource.StartIndex;
-        var leftNode = MultiplyingExpression(skipRangeUnion, out isPureRef);
+        var leftNode = PercentExpression(skipRangeUnion, out isPureRef);
         while (true)
         {
-            BinaryOperation op;
-            switch (_la)
-            {
-                case Token.PLUS:
-                    op = BinaryOperation.Addition;
-                    break;
-                case Token.MINUS:
-                    op = BinaryOperation.Subtraction;
-                    break;
-                default:
-                    return leftNode;
-            }
+            var level = BinaryLevel(_la, out var op);
+            if (level < minLevel)
+                return leftNode;
 
             Consume();
             isPureRef = false;
-            var rightNode = MultiplyingExpression(skipRangeUnion, out _);
+            var rightNode = BinaryExpression(level + 1, skipRangeUnion, out _);
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), op, leftNode, rightNode);
         }
     }
 
-    private TNode MultiplyingExpression(bool skipRangeUnion, out bool isPureRef)
+    private const int NotBinaryOperator = 0;
+
+    private const int LowestBinaryLevel = 1;
+
+    private static int BinaryLevel(int symbolId, out BinaryOperation op)
     {
-        var start = _tokenSource.StartIndex;
-        var leftNode = PowExpression(skipRangeUnion, out isPureRef);
-        while (true)
+        switch (symbolId)
         {
-            BinaryOperation op;
-            switch (_la)
-            {
-                case Token.MULT:
-                    op = BinaryOperation.Multiplication;
-                    break;
-                case Token.DIV:
-                    op = BinaryOperation.Division;
-                    break;
-                default:
-                    return leftNode;
-            }
-
-            Consume();
-            isPureRef = false;
-            var appendNode = PowExpression(skipRangeUnion, out _);
-            leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), op, leftNode, appendNode);
+            case Token.GREATER_OR_EQUAL_THAN: op = BinaryOperation.GreaterOrEqualThan; return 1;
+            case Token.LESS_OR_EQUAL_THAN: op = BinaryOperation.LessOrEqualThan; return 1;
+            case Token.LESS_THAN: op = BinaryOperation.LessThan; return 1;
+            case Token.GREATER_THAN: op = BinaryOperation.GreaterThan; return 1;
+            case Token.NOT_EQUAL: op = BinaryOperation.NotEqual; return 1;
+            case Token.EQUAL: op = BinaryOperation.Equal; return 1;
+            case Token.CONCAT: op = BinaryOperation.Concat; return 2;
+            case Token.PLUS: op = BinaryOperation.Addition; return 3;
+            case Token.MINUS: op = BinaryOperation.Subtraction; return 3;
+            case Token.MULT: op = BinaryOperation.Multiplication; return 4;
+            case Token.DIV: op = BinaryOperation.Division; return 4;
+            case Token.POW: op = BinaryOperation.Power; return 5;
+            default: op = default; return NotBinaryOperator;
         }
-    }
-
-    private TNode PowExpression(bool skipRangeUnion, out bool isPureRef)
-    {
-        var start = _tokenSource.StartIndex;
-        var leftNode = PercentExpression(skipRangeUnion, out isPureRef);
-        while (_la == Token.POW)
-        {
-            Consume();
-            isPureRef = false;
-            var rightNode = PercentExpression(skipRangeUnion, out _);
-            leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Power, leftNode, rightNode);
-        }
-
-        return leftNode;
     }
 
     private TNode PercentExpression(bool skipRangeUnion, out bool isPureRef)
