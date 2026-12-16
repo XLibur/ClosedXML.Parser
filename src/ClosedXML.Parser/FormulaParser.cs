@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using XLibur.Parser.Rolex;
 using JetBrains.Annotations;
 
@@ -130,8 +131,12 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// </summary>
     private void SplitNameBeforeCell(ReadOnlySpan<char> formula)
     {
+        var firstSpan = IndexOfColumnSpan();
+        if (firstSpan < 0)
+            return;
+
         var splits = 0;
-        for (var i = 0; i + 1 < _tokens.Count; i++)
+        for (var i = firstSpan; i + 1 < _tokens.Count; i++)
         {
             if (IsNameBeforeCell(formula, i, out _))
                 splits++;
@@ -164,6 +169,18 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 _tokens[write--] = _tokens[read];
             }
         }
+    }
+
+    private int IndexOfColumnSpan()
+    {
+        var tokens = CollectionsMarshal.AsSpan(_tokens);
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (tokens[i].SymbolId == Token.A1_SPAN_REFERENCE)
+                return i;
+        }
+
+        return -1;
     }
 
     /// <summary>
