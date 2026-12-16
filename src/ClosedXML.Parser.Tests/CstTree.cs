@@ -87,7 +87,7 @@ internal sealed class CstTree
                 if (context.GetChild(0) is ITerminalNode { Symbol.Type: FormulaParser.OPEN_BRACE })
                     return Build(context.GetChild(1));
 
-                return context.GetChild(0) is ParserRuleContext child && _ruleNames[child.RuleIndex] == "ref_function_call"
+                return context.GetChild(0) is ParserRuleContext child && _ruleNames[child.RuleIndex] is "ref_function_call" or "expression_call"
                     ? Build(child)
                     : Leaf(context);
 

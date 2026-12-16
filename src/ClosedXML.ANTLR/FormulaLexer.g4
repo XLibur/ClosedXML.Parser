@@ -416,9 +416,17 @@ fragment COLUMN_BASE_DIGIT_SEQUENCE
 
 /* ------------------------------ Functions -------------------------------- */
 
-// Ref must be before function to keep priority
+/*
+ * A function that can return a reference, so its call can be an operand of a reference operator. Excel 16 takes
+ * these, and refuses every other built-in function there. A future function is stored with the `_xlfn.` prefix, and
+ * `A1#` is stored as `_xlfn.ANCHORARRAY(A1)`, which can't be typed without the prefix.
+ * Ref must be before function to keep priority.
+ */
 REF_FUNCTION_LIST
-        : ( C H O O S E | I F | I N D E X | I N D I R E C T | O F F S E T ) '(' WHITESPACES
+        : ( C H O O S E | I F | I N D E X | I N D I R E C T | O F F S E T
+          | ('_' X L F N '.')? ( D R O P | I F S | L A M B D A | L E T | R E D U C E | S I N G L E | S W I T C H | T A K E | T R I M R A N G E | X L O O K U P )
+          | '_' X L F N '.' A N C H O R A R R A Y
+          ) '(' WHITESPACES
         ;
 
 /*

@@ -27,7 +27,7 @@ public class RefFunctionCallRuleTests
     [InlineData("SUM(_xlfn.XLOOKUP(1,A1:A3,B1:B3):_xlfn.XLOOKUP(3,A1:A3,B1:B3))", "SUM((_xlfn.XLOOKUP(1;A1:A3;B1:B3):_xlfn.XLOOKUP(3;A1:A3;B1:B3)))")]
     [InlineData("_xlfn.ANCHORARRAY(A1) _xlfn.SINGLE(B1)", "(_xlfn.ANCHORARRAY(A1) _xlfn.SINGLE(B1))")]
     [InlineData("(ifs(TRUE,A1),switch(1,1,A1),trimrange(A1),let(x,A1,x),lambda(x,x),reduce(0,A1,lambda(a,x,x)),single(A1))",
-        "(((((((IFS(TRUE;A1),SWITCH(1;1;A1)),TRIMRANGE(A1)),LET(x;A1;x)),LAMBDA(x;x)),REDUCE(0;A1;LAMBDA(a;x;x))),SINGLE(A1)))")]
+        "((((((ifs(True;A1),switch(1;1;A1)),trimrange(A1)),let(x;A1;x)),lambda(x;x)),reduce(0;A1;lambda(a;x;x))),single(A1))")]
     public void Function_that_can_return_a_reference_is_a_reference_operand(string formula, string grouping)
     {
         AssertFormula.SameTreeInBothParsers(formula, grouping);

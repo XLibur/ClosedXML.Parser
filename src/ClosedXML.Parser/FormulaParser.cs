@@ -491,31 +491,39 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// An atom, followed by the argument lists that call it: <c>LAMBDA(x,x)(3)</c> or <c>(f)(3)</c>. Only
     /// a function call, a reference function such as <c>IF</c>, or an expression in braces can be called, and the brace of an argument list
     /// must follow it without whitespace, because <c>(A1) (B1)</c> is an intersection.
+    /// A call can return a reference, the same as a reference function, so the parser goes on as ref_expression
+    /// with it: Excel takes <c>LAMBDA(x,x)(A1):B3</c>.
     /// </summary>
     private TNode AtomExpression(bool skipRangeUnion, out bool isPureRef)
     {
         var start = _tokenSource.StartIndex;
-        var callable = _la is Token.OPEN_BRACE or Token.CELL_FUNCTION_LIST or Token.USER_DEFINED_FUNCTION_NAME
-            or Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX;
-
-        // IF and CHOOSE are reference functions that can pick a lambda. The call is only known to be
-        // one once the brace follows, so otherwise the parser goes on as ref_expression with the atom it read.
         if (_la == Token.REF_FUNCTION_LIST)
         {
-            var functionNode = LocalFunctionCall();
-            if (_la == Token.OPEN_BRACE && !IsSpaceAfterPreviousToken())
-            {
-                isPureRef = false;
-                return CallSuffixes(functionNode, start);
-            }
-
             isPureRef = true;
-            var readAtom = new ReadAtom(functionNode, start);
-            return skipRangeUnion ? RefImplicitExpression(true, readAtom) : RefExpression(readAtom);
+            return CallAsRefExpression(LocalFunctionCall(), start, skipRangeUnion);
         }
 
+        var callable = _la is Token.OPEN_BRACE or Token.CELL_FUNCTION_LIST or Token.USER_DEFINED_FUNCTION_NAME
+            or Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX;
         var node = PrimaryAtomExpression(skipRangeUnion, out isPureRef);
-        return callable && !isPureRef ? CallSuffixes(node, start) : node;
+        if (!callable || isPureRef || _la != Token.OPEN_BRACE || IsSpaceAfterPreviousToken())
+            return node;
+
+        isPureRef = true;
+        return CallAsRefExpression(node, start, skipRangeUnion);
+    }
+
+    /// <summary>
+    /// The calls of the <paramref name="callee"/>, if any follow it, as the first atom of a <c>ref_expression</c>.
+    /// </summary>
+    /// <remarks>
+    /// Not part of <see cref="AtomExpression"/>, which recurses once for each level of braces: its stack frame
+    /// would grow by the locals of this one, and a formula within the nesting limit would run the stack out.
+    /// </remarks>
+    private TNode CallAsRefExpression(TNode callee, int start, bool skipRangeUnion)
+    {
+        var readAtom = new ReadAtom(CallSuffixes(callee, start), start);
+        return skipRangeUnion ? RefImplicitExpression(true, readAtom) : RefExpression(readAtom);
     }
 
     private TNode CallSuffixes(TNode node, int start)
@@ -686,7 +694,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     ///     ;
     ///
     /// ref_implicit_tail
-    ///     : {space before @}? INTERSECT implicit_operand
+    ///     : {space before @ or at end of previous token}? INTERSECT implicit_operand
     ///     | COLON INTERSECT implicit_operand
     ///     ;
     /// </code>
@@ -701,7 +709,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         // The lexer puts the whitespace after an operator into its token, so the space of `(A1) B2` is the end of
         // the `) ` CLOSE_BRACE token and there is no SPACE token for the operator. The space is the operator only
         // when a ref_atom_expression follows, e.g. the space of `(A1) + B2` belongs to no operator.
-        while (!endsWithImplicit && (_la == Token.SPACE || (StartsRefAtomExpression(_la) && IsSpaceAfterPreviousToken())))
+        while (!endsWithImplicit && (_la == Token.SPACE || ((StartsRefAtomExpression(_la) || IsExpressionCall()) && IsSpaceAfterPreviousToken())))
         {
             if (_la == Token.SPACE)
                 Consume();
@@ -710,8 +718,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Intersection, leftNode, rightNode);
         }
 
-        // The lexer puts the space before '@' into the INTERSECT token, so the token is the intersection operator too.
-        if (!endsWithImplicit && _la == Token.INTERSECT && TokenParser.IsSpaceBeforeAt(_input.AsSpan(), _tokenSource))
+        // The lexer puts the space before '@' into the INTERSECT token, or into the `) ` or `# ` token before it, so the
+        // space is the intersection operator too.
+        if (!endsWithImplicit && _la == Token.INTERSECT && (TokenParser.IsSpaceBeforeAt(_input.AsSpan(), _tokenSource) || IsSpaceAfterPreviousToken()))
         {
             var rightNode = ImplicitIntersection(skipRangeUnion);
             leftNode = _factory.BinaryNode(_context, new SymbolRange(start, _tokenSource.StartIndex), BinaryOperation.Intersection, leftNode, rightNode);
@@ -776,6 +785,14 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         // A backtracking of an incorrect detection whether an expression in a braces is value expression or ref expression.
         if (readAtom is not null)
             return readAtom.Value.Node;
+
+        // expression_call
+        if (IsExpressionCall())
+        {
+            var start = _tokenSource.StartIndex;
+            var callee = _la == Token.REF_FUNCTION_LIST ? LocalFunctionCall() : PrimaryAtomExpression(false, out _);
+            return CallSuffixes(callee, start);
+        }
 
         switch (_la)
         {
@@ -1310,6 +1327,51 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     private bool IsSpaceAfterPreviousToken()
     {
         return TokenParser.IsSpaceAtEnd(_input.AsSpan(), _tokens[_tokenIndex - 1]);
+    }
+
+    /// <summary>
+    /// Does an argument list follow the function call or the expression in braces that starts at the current token,
+    /// with no whitespace before its brace? It is the predicate of <c>expression_call</c>.
+    /// </summary>
+    private bool IsExpressionCall()
+    {
+        var index = _tokenIndex;
+        if (_la is Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX)
+        {
+            // A prefix starts a call only when the name of a function follows it.
+            if (LL(1) != Token.USER_DEFINED_FUNCTION_NAME)
+                return false;
+
+            index++;
+        }
+        else if (_la is not (Token.OPEN_BRACE or Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST or Token.CELL_FUNCTION_LIST))
+        {
+            return false;
+        }
+
+        var depth = 0;
+        for (; index < _tokens.Count; index++)
+        {
+            switch (_tokens[index].SymbolId)
+            {
+                case Token.OPEN_BRACE:
+                case Token.USER_DEFINED_FUNCTION_NAME:
+                case Token.REF_FUNCTION_LIST:
+                case Token.CELL_FUNCTION_LIST:
+                    depth++;
+                    break;
+                case Token.CLOSE_BRACE:
+                    if (--depth == 0)
+                    {
+                        return index + 1 < _tokens.Count && _tokens[index + 1].SymbolId == Token.OPEN_BRACE &&
+                               !TokenParser.IsSpaceAtEnd(_input.AsSpan(), _tokens[index]);
+                    }
+
+                    break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

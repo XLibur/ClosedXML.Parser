@@ -57,7 +57,6 @@ prefix_atom_expression
  */
 atom_expression
         : constant
-        | expression_call
         | OPEN_BRACE expression CLOSE_BRACE
         | function_call
         | ref_expression
@@ -108,7 +107,6 @@ signed_operand[bool arg]
 
 value_atom
         : constant
-        | expression_call
         | OPEN_BRACE expression CLOSE_BRACE
         | function_call
         ;
@@ -132,10 +130,11 @@ ref_intersection_expression[bool arg]
  * An implicit intersection after the intersection operator, or after the range operator, where its
  * left operand is the last ref_range_expression, e.g. D3:@A1:C2 is D3:(@(A1:C2)). It ends the
  * intersection: it takes the rest of it, or an operand that is no reference, and Excel refuses
- * `A1:@1 B1`.
+ * `A1:@1 B1`. The space of the intersection operator is in the INTERSECT token, or at the end of
+ * the `) ` or `# ` token before it, as in `(A1) @B1`.
  */
 ref_implicit_tail[bool arg]
-        : {IsSpaceBeforeAt(CurrentToken.Text)}? INTERSECT implicit_operand[$arg]
+        : {IsSpaceBeforeAt(CurrentToken.Text) || IsSpaceAfterPreviousToken()}? INTERSECT implicit_operand[$arg]
         | COLON INTERSECT implicit_operand[$arg]
         ;
 
@@ -154,7 +153,8 @@ ref_spill_expression
  * result of sheet deletion in actual formulas.
  */
 ref_atom_expression
-        : REF_CONSTANT (a1_reference | REF_CONSTANT)?
+        : expression_call
+        | REF_CONSTANT (a1_reference | REF_CONSTANT)?
         | OPEN_BRACE ref_expression CLOSE_BRACE
         | cell_reference
         | ref_function_call
@@ -266,7 +266,6 @@ arg_prefix_atom_expression
  */
 arg_atom_expression
         : constant
-        | expression_call
         | OPEN_BRACE expression CLOSE_BRACE
         | function_call
         | ref_implicit_expression[true]
@@ -334,7 +333,9 @@ ref_function_call
  * without whitespace, because `(A1) (B1)` is an intersection. The lexer puts the whitespace
  * after `)` into its token, so the predicates look at the end of the closing token. The first
  * predicate is at the left edge, where ANTLR evaluates it while predicting between this rule
- * and ref_expression. The second one stops a chain at the first brace that follows a space.
+ * and the other ref_atom_expression alternatives. The second one stops a chain at the first
+ * brace that follows a space. The call can return a reference, so it is a ref_atom_expression:
+ * Excel takes `LAMBDA(x,x)(A1):B3`.
  */
 expression_call
         : {IsExpressionCall()}? (function_call | ref_function_call | OPEN_BRACE expression CLOSE_BRACE) expression_call_arguments+

@@ -4,7 +4,8 @@ namespace XLibur.Parser.Tests;
 /// Excel 16 decides at parse which calls can be an operand of the range, the intersection and the union operators.
 /// <c>data/excel/reference-operands.csv</c> records, for each formula, whether Excel 16 took it and, if it did, the
 /// formula Excel stored in the file. Both parsers have to take the formula and the stored formula that Excel took
-/// and refuse the ones it refused, except for the formulas in <c>reference-operands-known-diffs.csv</c>.
+/// and refuse the ones it refused, except for the formulas in <c>reference-operands-known-diffs.csv</c>: Excel tells a
+/// user function from a value built-in, and the parsers don't (#85).
 /// </summary>
 public class ReferenceOperandConformanceTests
 {
