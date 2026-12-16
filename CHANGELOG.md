@@ -23,6 +23,21 @@ or Fixed.
 
 ### Formula parsers
 
+#### Changed
+
+- A parse is about twice as fast, and a conversion between A1 and R1C1 about 40% faster
+  ([#91](https://github.com/XLibur/ClosedXML.Parser/issues/91)). The lexer finds the next state for an ASCII
+  character in a table, where it searched the ranges of each transition, and lexes a formula 3 to 4 times as fast.
+  The parser reads the binary operators in one loop by precedence climbing, where it called a method for each
+  level of precedence. A string, a name, a sheet name or a column name of a table is read without a scratch buffer
+  when it has no escaped quote, and a name read again on the same thread gives the same string. A conversion or a
+  modification writes the formula once, from a list of its edits, where each node built its text from the text of
+  its children. Over the formula samples of the data sets, a parse that builds no tree takes 301 ns where it took
+  642 ns (Enron) and 358 ns where it took 681 ns (EUSES), and allocates 31 B where it allocated 47 B, and 45 B
+  where it allocated 62 B. A conversion to R1C1 takes about 650 ns and allocates 534 B where it took 1,055 ns and
+  901 B (Enron), and about 710 ns and 569 B where it took 1,177 ns and 1,050 B (EUSES). The parsers and the
+  converter give the same result as before.
+
 #### Fixed
 
 - Both parsers take a call of a user function as an operand of the range, the intersection and the union
