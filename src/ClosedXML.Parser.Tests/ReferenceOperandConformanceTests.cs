@@ -1,0 +1,57 @@
+namespace XLibur.Parser.Tests;
+
+/// <summary>
+/// Excel 16 decides at parse which calls can be an operand of the range, the intersection and the union operators.
+/// <c>data/excel/reference-operands.csv</c> records, for each formula, whether Excel 16 took it and, if it did, the
+/// formula Excel stored in the file. Both parsers have to take the formula and the stored formula that Excel took
+/// and refuse the ones it refused, except for the formulas in <c>reference-operands-known-diffs.csv</c>.
+/// </summary>
+public class ReferenceOperandConformanceTests
+{
+    private const string Recorded = "./data/excel/reference-operands.csv";
+    private const string KnownDiffs = "./data/excel/reference-operands-known-diffs.csv";
+
+    public static IEnumerable<object[]> Cases() => DataSets.ReadRecords(Recorded).Select(r => new object[] { r[0], r[1], r[2] });
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Both_parsers_take_what_Excel_takes(string formula, string excel, string stored)
+    {
+        var agrees = excel == "accept"
+            ? ParsedByBothParsers(formula) && ParsedByBothParsers(stored)
+            : RefusedByBothParsers(formula);
+
+        if (DataSets.ReadCsv(KnownDiffs).Contains(formula))
+            Assert.False(agrees, $"{formula} now agrees with Excel, so its row in {KnownDiffs} is stale. Remove it.");
+        else
+            Assert.True(agrees, $"Excel 16 does {excel} {formula}, the parsers don't.");
+    }
+
+    private static bool ParsedByBothParsers(string formula)
+    {
+        try
+        {
+            var node = FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F());
+            AssertFormula.CstParsed(formula);
+            Assert.Equal(node, CstTree.Parse(formula));
+            return true;
+        }
+        catch (ParsingException)
+        {
+            return false;
+        }
+    }
+
+    private static bool RefusedByBothParsers(string formula)
+    {
+        try
+        {
+            AssertFormula.NotParsedByEitherParser(formula);
+            return true;
+        }
+        catch (Xunit.Sdk.XunitException)
+        {
+            return false;
+        }
+    }
+}

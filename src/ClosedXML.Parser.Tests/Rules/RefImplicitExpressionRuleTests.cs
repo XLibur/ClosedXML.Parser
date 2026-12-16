@@ -129,15 +129,17 @@ public class RefImplicitExpressionRuleTests
     }
 
     /// <summary>
-    /// A closing brace and the spill operator take the whitespace after them into their token, so there is no space
-    /// before the <c>@</c> that could be the intersection operator.
+    /// A closing brace and the spill operator take the whitespace after them into their token, so the space before
+    /// the <c>@</c> is the end of that token, not of the <c>INTERSECT</c> token. It is still the intersection
+    /// operator: Excel 16 takes <c>(A1:A3) @B1</c> and stores it as <c>(A1:A3) _xlfn.SINGLE(B1)</c>.
     /// </summary>
     [Theory]
-    [InlineData("(A1) @B1")]
-    [InlineData("A1# @B1")]
-    public void Space_after_closing_brace_or_spill_is_not_intersection_operator(string formula)
+    [InlineData("(A1) @B1", "((A1) @[B1])")]
+    [InlineData("(A1:A3)  @B1:B3 C1", "((A1:A3) @[(B1:B3 C1)])")]
+    [InlineData("A1# @B1", "([A1]# @[B1])")]
+    [InlineData("SUM((A1) @B1,B1)", "SUM(((A1) @[B1]);B1)")]
+    public void Space_after_closing_brace_or_spill_is_intersection_operator(string formula, string grouping)
     {
-        AssertFormula.CheckParsingErrorContains(formula, "the rest `@B1` wasn't.");
-        AssertFormula.CstNotParsed(formula);
+        AssertFormula.SameTreeInBothParsers(formula, grouping);
     }
 }
