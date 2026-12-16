@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using XLibur.Parser.Rolex;
 
@@ -101,7 +101,7 @@ internal readonly record struct SheetPrefix
         input = ExtractWorkbookIndex(input, out var bookIndex);
 
         // The ending '! have been stripped from escape
-        var sheet = isEscaped ? TokenParser.UnescapeTicks(input) : input.ToString();
+        var sheet = isEscaped ? TokenParser.UnescapeTicks(input) : StringCache.Get(input);
         return Sheet(sheet, bookIndex);
     }
 
@@ -137,7 +137,7 @@ internal readonly record struct SheetPrefix
         {
             // SHEET_NAME ':' SHEET_NAME
             var endIndex = input.IndexOf(':');
-            return Range(input.Slice(0, endIndex).ToString(), input.Slice(endIndex + 1).ToString(), bookIndex);
+            return Range(StringCache.Get(input.Slice(0, endIndex)), StringCache.Get(input.Slice(endIndex + 1)), bookIndex);
         }
 
         // Parse SHEET_NAME_SPECIAL which can contain escaped tick (') as double tick
