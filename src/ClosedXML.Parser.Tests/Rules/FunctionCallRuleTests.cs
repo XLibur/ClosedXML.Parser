@@ -31,6 +31,21 @@ public class FunctionCallRuleTests
     }
 
     /// <summary>
+    /// A function behind a sheet or a book prefix is a user function, even when it has the name of a built-in
+    /// function that can return a reference.
+    /// </summary>
+    [Theory]
+    [InlineData("Sheet!Drop(5)", "Sheet!Drop(5)")]
+    [InlineData("Sheet!IF(5)", "Sheet!IF(5)")]
+    [InlineData("[2]!Take(5)", "[2]!Take")]
+    [InlineData("[2]!_xlfn.XLOOKUP(5)", "[2]!_xlfn.XLOOKUP")]
+    [InlineData("Sheet!Let(5)(6)", "call[Sheet!Let(5);6]")]
+    public void Function_from_another_sheet_or_workbook_can_have_the_name_of_a_reference_function(string formula, string grouping)
+    {
+        AssertFormula.SameTreeInBothParsers(formula, grouping);
+    }
+
+    /// <summary>
     /// <c>LOG10</c> is a cell in A1 too, so <c>LOG10(</c> is lexed as a cell function. A cell function is a
     /// construct of a macro sheet, and Excel reads it as the function.
     /// </summary>

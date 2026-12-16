@@ -34,6 +34,18 @@ or Fixed.
   follow it and it can be an operand of a reference operator: `(@1,B1)`, `(A1,@1)`, `A1:@1` and `(@1) C1`
   parse, and `(@1,2)`, `@1 A1`, `@SEQUENCE(2):A1` and `A1:@1 B1` don't. A sign after `@` takes a union outside
   of an argument list, so `@-A1,B1` is `@(-(A1,B1))`.
+- Both parsers take a call of `XLOOKUP`, `TAKE`, `DROP`, `IFS`, `SWITCH`, `LET`, `LAMBDA`, `REDUCE`,
+  `TRIMRANGE` and `SINGLE` as an operand of the range, the intersection and the union operators, with or without
+  the `_xlfn.` prefix, and `_xlfn.ANCHORARRAY`, as they took `INDEX`, `OFFSET`, `INDIRECT`, `CHOOSE` and `IF`
+  (XLibur [#1356](https://github.com/XLibur/XLibur/issues/1356)). Excel 16 takes
+  `SUM(XLOOKUP(1,A1:A3,B1:B3):XLOOKUP(3,A1:A3,B1:B3))` and refuses every other built-in function there, e.g.
+  `FILTER`, `SORT` and `CHOOSECOLS`. The result of a call such as `LAMBDA(x,x)(A1)` is such an operand too.
+  `data/excel/reference-operands.csv` records Excel 16 on 423 formulas, and a test checks both parsers against it.
+  A call of a user function, e.g. `foo(A1):B3`, is still refused, though Excel takes it
+  ([#85](https://github.com/XLibur/ClosedXML.Parser/issues/85)).
+- Both parsers take `@` after a reference in braces or a spill, joined by a space, e.g. `(A1:A3) @B1` and
+  `A1# @B1`, as Excel 16 does ([#84](https://github.com/XLibur/ClosedXML.Parser/issues/84)). The space was in the
+  `) ` or `# ` token, so neither parser saw the intersection operator.
 - A reference in braces followed by an argument list is a call, as Excel reads `(A1)(2)`. The recursive
   descent parser refused it.
 - The ANTLR grammar reads `A1:A3` as one area, as the recursive descent parser does, not as the range of `A1`

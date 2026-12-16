@@ -117,27 +117,30 @@ public class RefImplicitExpressionRuleTests
 
     /// <summary>
     /// The parser reads a reference in braces as an expression first and then goes back to the reference rules
-    /// with the braces already read. An <c>@</c> after them can't be their prefix.
+    /// with the braces already read. An <c>@</c> after them can't be their prefix. After a space, it is the
+    /// implicit intersection of the right operand of an intersection, and <c>:B1</c> is no operand.
     /// </summary>
     [Theory]
-    [InlineData("(A1) @:B1", "the rest `@:B1` wasn't.")]
-    [InlineData("SUM((A1) @:B1)", "Unexpected token INTERSECT")]
-    public void At_sign_after_reference_in_braces_is_not_its_prefix(string formula, string error)
+    [InlineData("(A1) @:B1")]
+    [InlineData("SUM((A1) @:B1)")]
+    public void At_sign_after_reference_in_braces_is_not_its_prefix(string formula)
     {
-        AssertFormula.CheckParsingErrorContains(formula, error);
+        AssertFormula.CheckParsingErrorContains(formula, "Unexpected token COLON");
         AssertFormula.CstNotParsed(formula);
     }
 
     /// <summary>
-    /// A closing brace and the spill operator take the whitespace after them into their token, so there is no space
-    /// before the <c>@</c> that could be the intersection operator.
+    /// A closing brace and the spill operator take the whitespace after them into their token, so the space before
+    /// the <c>@</c> is the end of that token, not of the <c>INTERSECT</c> token. It is still the intersection
+    /// operator: Excel 16 takes <c>(A1:A3) @B1</c> and stores it as <c>(A1:A3) _xlfn.SINGLE(B1)</c>.
     /// </summary>
     [Theory]
-    [InlineData("(A1) @B1")]
-    [InlineData("A1# @B1")]
-    public void Space_after_closing_brace_or_spill_is_not_intersection_operator(string formula)
+    [InlineData("(A1) @B1", "(A1 @[B1])")]
+    [InlineData("(A1:A3)  @B1:B3 C1", "(A1:A3 @[(B1:B3 C1)])")]
+    [InlineData("A1# @B1", "([A1]# @[B1])")]
+    [InlineData("SUM((A1) @B1,B1)", "SUM((A1 @[B1]);B1)")]
+    public void Space_after_closing_brace_or_spill_is_intersection_operator(string formula, string grouping)
     {
-        AssertFormula.CheckParsingErrorContains(formula, "the rest `@B1` wasn't.");
-        AssertFormula.CstNotParsed(formula);
+        AssertFormula.SameTreeInBothParsers(formula, grouping);
     }
 }
