@@ -1,3 +1,5 @@
+﻿using System.Text;
+
 namespace XLibur.Parser;
 
 /// <summary>
@@ -61,4 +63,100 @@ public class ModContext
     /// The modifier of the formula.
     /// </summary>
     internal FormulaModifier Modifier { get; }
+
+    /// <summary>
+    /// The replacements of the modification, in the order they lie in the formula. They don't overlap.
+    /// </summary>
+    private List<Edit>? _edits;
+
+    /// <summary>
+    /// The text of every replacement, one after another. A replacement a later one dropped leaves its text
+    /// here, unread.
+    /// </summary>
+    private StringBuilder? _replacements;
+
+    /// <summary>
+    /// The buffer a replacement appends its text to. The replacement starts at its length now, and ends
+    /// with <see cref="Replace(SymbolRange, int)"/> or <see cref="ReplaceCallee"/>.
+    /// </summary>
+    internal StringBuilder Replacements => _replacements ??= new StringBuilder();
+
+    /// <summary>
+    /// Replace <paramref name="range"/> with <paramref name="text"/>.
+    /// </summary>
+    internal TransformedSymbol Replace(SymbolRange range, string text)
+    {
+        var textStart = Replacements.Length;
+        _replacements!.Append(text);
+        return Replace(range, textStart);
+    }
+
+    /// <summary>
+    /// Replace <paramref name="range"/> with the text appended to <see cref="Replacements"/> since it was
+    /// <paramref name="textStart"/> long. The replacement covers the nodes inside the range, so their
+    /// replacements are dropped.
+    /// </summary>
+    internal TransformedSymbol Replace(SymbolRange range, int textStart)
+    {
+        var edits = _edits ??= new List<Edit>();
+        var first = FirstEditFrom(range.Start);
+        edits.RemoveRange(first, edits.Count - first);
+        edits.Add(new Edit(range.Start, range.End, textStart, _replacements!.Length - textStart));
+        return TransformedSymbol.Changed(range);
+    }
+
+    /// <summary>
+    /// Replace the callee of a call, the text from <paramref name="start"/> to <paramref name="end"/>, with
+    /// the text appended to <see cref="Replacements"/> since it was <paramref name="textStart"/> long. The
+    /// arguments of the call come after the callee and keep their replacements.
+    /// </summary>
+    internal void ReplaceCallee(int start, int end, int textStart)
+    {
+        var edits = _edits ??= new List<Edit>();
+        edits.Insert(FirstEditFrom(start), new Edit(start, end, textStart, _replacements!.Length - textStart));
+    }
+
+    /// <summary>
+    /// The formula with the replacements put in.
+    /// </summary>
+    internal string ApplyEdits()
+    {
+        if (_edits is null || _edits.Count == 0)
+            return Formula;
+
+        var length = Formula.Length;
+        foreach (var edit in _edits)
+            length += edit.TextLength - (edit.End - edit.Start);
+
+        return string.Create(length, this, static (output, ctx) =>
+        {
+            var formula = ctx.Formula.AsSpan();
+            var read = 0;
+            foreach (var edit in ctx._edits!)
+            {
+                formula.Slice(read, edit.Start - read).CopyTo(output);
+                output = output.Slice(edit.Start - read);
+                ctx._replacements!.CopyTo(edit.TextStart, output, edit.TextLength);
+                output = output.Slice(edit.TextLength);
+                read = edit.End;
+            }
+
+            formula.Slice(read).CopyTo(output);
+        });
+    }
+
+    /// <summary>
+    /// The index of the first edit at or after <paramref name="start"/>. The parser reads the nodes of the
+    /// formula from left to right, so a node's edits are the last ones and the search runs from the end.
+    /// </summary>
+    private int FirstEditFrom(int start)
+    {
+        var index = _edits!.Count;
+        while (index > 0 && _edits[index - 1].Start >= start)
+            index--;
+
+        return index;
+    }
+
+    private readonly record struct Edit(int Start, int End, int TextStart, int TextLength);
 }

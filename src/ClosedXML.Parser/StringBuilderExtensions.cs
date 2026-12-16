@@ -63,11 +63,6 @@ internal static class StringBuilderExtensions
         return sb.Append('[').AppendInvariant(bookIndex).Append(']');
     }
 
-    public static StringBuilder AppendFunction(this StringBuilder sb, ModContext ctx, SymbolRange range, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
-    {
-        return sb.Append(functionName).AppendArguments(ctx, range, arguments);
-    }
-
     public static StringBuilder AppendRef(this StringBuilder sb, ReferenceArea? reference)
     {
         return reference is null ? sb.Append("#REF!") : reference.Value.Append(sb);
@@ -79,101 +74,6 @@ internal static class StringBuilderExtensions
             return sb.Append("#REF!");
 
         rowCol.Value.Append(sb);
-        return sb;
-    }
-
-    public static StringBuilder AppendStartFragment(this StringBuilder sb, ModContext ctx, SymbolRange symbolRange, TransformedSymbol nestedNode)
-    {
-        var formula = ctx.Formula;
-        for (var i = symbolRange.Start; i < nestedNode.OriginalRange.Start; ++i)
-            sb.Append(formula[i]);
-
-        return sb;
-    }
-
-    public static StringBuilder AppendMiddleFragment(this StringBuilder sb, ModContext ctx, TransformedSymbol beforeNode, TransformedSymbol afterNode)
-    {
-        var formula = ctx.Formula;
-        for (var i = beforeNode.OriginalRange.End; i < afterNode.OriginalRange.Start; ++i)
-            sb.Append(formula[i]);
-
-        return sb;
-    }
-
-    public static StringBuilder AppendEndFragment(this StringBuilder sb, ModContext ctx, SymbolRange symbolRange, TransformedSymbol nestedNode)
-    {
-        var formula = ctx.Formula;
-        for (var i = nestedNode.OriginalRange.End; i < symbolRange.End; ++i)
-            sb.Append(formula[i]);
-
-        return sb;
-    }
-
-    public static StringBuilder AppendArguments(this StringBuilder sb, ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments)
-    {
-        if (arguments.Count == 0)
-        {
-            var braceIdx = GetStartBraceIndex(ctx, range, range.End);
-            var braces = ctx.Formula.AsSpan().Slice(braceIdx, range.End - braceIdx);
-            sb.Append(braces);
-        }
-        else
-        {
-            sb
-                .AppendStartBrace(ctx, range, arguments[0])
-                .AppendArguments(ctx, arguments)
-                .AppendEndFragment(ctx, range, arguments[arguments.Count - 1]);
-        }
-
-        return sb;
-    }
-
-    /// <summary>
-    /// Append what stands before the argument list of a call, as it was written: the sheet prefix or the
-    /// book prefix, the name of the function or the called cell, and the whitespace among them. Used when
-    /// an argument changed but the call itself didn't, so the call keeps its own text.
-    /// </summary>
-    public static StringBuilder AppendOriginalCallee(this StringBuilder sb, ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments)
-    {
-        var argumentsStart = arguments.Count == 0 ? range.End : arguments[0].OriginalRange.Start;
-        var braceIdx = GetStartBraceIndex(ctx, range, argumentsStart);
-        return sb.Append(ctx.Formula.AsSpan().Slice(range.Start, braceIdx - range.Start));
-    }
-
-    private static StringBuilder AppendStartBrace(this StringBuilder sb, ModContext ctx, SymbolRange range, TransformedSymbol firstNode)
-    {
-        var firstNodeStart = firstNode.OriginalRange.Start;
-        var braceIdx = GetStartBraceIndex(ctx, range, firstNodeStart);
-        for (var j = braceIdx; j < firstNodeStart; ++j)
-            sb.Append(ctx.Formula[j]);
-
-        return sb;
-    }
-
-    private static int GetStartBraceIndex(ModContext ctx, SymbolRange range, int nodeStart)
-    {
-        var formula = ctx.Formula;
-        var braceIdx = nodeStart - 1;
-        for (; braceIdx > range.Start; --braceIdx)
-        {
-            if (formula[braceIdx] == '(')
-                return braceIdx;
-        }
-
-        throw new InvalidOperationException("No opening brace found.");
-    }
-
-    private static StringBuilder AppendArguments(this StringBuilder sb, ModContext ctx, IReadOnlyList<TransformedSymbol> arguments)
-    {
-        if (arguments.Count > 0)
-            sb.Append(arguments[0].AsSpan());
-
-        for (var i = 1; i < arguments.Count; ++i)
-        {
-            sb.AppendMiddleFragment(ctx, arguments[i - 1], arguments[i]);
-            sb.Append(arguments[i].AsSpan());
-        }
-
         return sb;
     }
 }
