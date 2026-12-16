@@ -61,4 +61,16 @@ public class ValueFunctionsTests
         Assert.Equal(expected, askedFirst);
         Assert.Equal(expected, askedAgain);
     }
+
+    [Theory]
+    [InlineData("SUM", true)]
+    [InlineData("sum", true)]
+    [InlineData("_xlfn.XMATCH", true)]
+    [InlineData("foo", false)]
+    [InlineData("XLOOKUP", false)]
+    public void A_name_asked_twice_in_a_row_gets_its_answer_from_the_cache(string name, bool isValueFunction)
+    {
+        Assert.Equal(isValueFunction, ValueFunctions.Contains(name.AsSpan()));
+        Assert.Equal(isValueFunction, ValueFunctions.Contains(name.AsSpan()));
+    }
 }
