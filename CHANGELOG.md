@@ -37,6 +37,9 @@ or Fixed.
   where it allocated 62 B. A conversion to R1C1 takes about 650 ns and allocates 534 B where it took 1,055 ns and
   901 B (Enron), and about 710 ns and 569 B where it took 1,177 ns and 1,050 B (EUSES). The parsers and the
   converter give the same result as before.
+- A parse checks whether a called function is built in about three times as fast. The check upper-cased the name
+  and searched the table of built-in names on each call, about 57 ns; a thread now keeps the answer for the names it
+  checked last, so a name checked again costs about 18 ns. Over the Enron sample, a parse is a few percent faster.
 
 #### Fixed
 

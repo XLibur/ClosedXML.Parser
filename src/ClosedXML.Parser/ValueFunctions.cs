@@ -656,6 +656,9 @@ internal static class ValueFunctions
 
     private static readonly int MaxNameLength = Names.Max(name => name.Length);
 
+    [ThreadStatic]
+    private static AnswerCache? t_answers;
+
     /// <summary>
     /// Is the function a built-in function that returns a value? A future function can have the <c>_xlfn.</c> prefix
     /// (and <c>_xlfn._xlws.</c>), a user function can have the <c>_xludf.</c> prefix, so it is never one.
@@ -670,11 +673,20 @@ internal static class ValueFunctions
                 functionName = functionName.Slice(WorksheetPrefix.Length);
         }
 
-        // The names are ASCII in upper case, so an ordinal comparison of the name in upper case finds them, and it is
-        // several times faster than one that ignores case. A longer or a non-ASCII name is no built-in function.
-        if (functionName.Length > MaxNameLength)
+        if (functionName.Length is 0 || functionName.Length > MaxNameLength)
             return false;
 
+        var answers = t_answers ??= new AnswerCache();
+        if (answers.TryGet(functionName, out var isValueFunction))
+            return isValueFunction;
+
+        isValueFunction = BinarySearchInUpperCase(functionName);
+        answers.Set(functionName, isValueFunction);
+        return isValueFunction;
+    }
+
+    private static bool BinarySearchInUpperCase(ReadOnlySpan<char> functionName)
+    {
         Span<char> upperName = stackalloc char[MaxNameLength];
         if (Ascii.ToUpper(functionName, upperName, out var length) != OperationStatus.Done)
             return false;
@@ -697,4 +709,27 @@ internal static class ValueFunctions
 
         return false;
     }
+
+    private sealed class AnswerCache
+    {
+        private readonly CachedAnswer[] _answers = new CachedAnswer[StringCache.SlotCount];
+        private readonly char[] _names = new char[StringCache.SlotCount * MaxNameLength];
+
+        public bool TryGet(ReadOnlySpan<char> name, out bool isValueFunction)
+        {
+            var slot = StringCache.SlotOf(name);
+            var answer = _answers[slot];
+            isValueFunction = answer.IsValueFunction;
+            return name.SequenceEqual(_names.AsSpan(slot * MaxNameLength, answer.NameLength));
+        }
+
+        public void Set(ReadOnlySpan<char> name, bool isValueFunction)
+        {
+            var slot = StringCache.SlotOf(name);
+            name.CopyTo(_names.AsSpan(slot * MaxNameLength));
+            _answers[slot] = new CachedAnswer(name.Length, isValueFunction);
+        }
+    }
+
+    private readonly record struct CachedAnswer(int NameLength, bool IsValueFunction);
 }
