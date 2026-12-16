@@ -70,6 +70,18 @@ internal static class TokenParser
         return FunctionName(Text(formula, token)).Equals("LOG10".AsSpan(), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Does a token of a function name without a sheet or a book prefix name a function that can return a
+    /// reference or a function? Excel 16 takes a call of a function it doesn't know, e.g. a VBA function or a
+    /// <c>LAMBDA</c> in a defined name, as an operand of a reference operator and calls its result, but not a call of
+    /// a built-in function in <see cref="ValueFunctions"/>.
+    /// </summary>
+    internal static bool IsUserFunction(ReadOnlySpan<char> formula, Token token)
+    {
+        Debug.Assert(token.SymbolId is Token.USER_DEFINED_FUNCTION_NAME or Token.CELL_FUNCTION_LIST);
+        return !ValueFunctions.Contains(FunctionName(Text(formula, token)));
+    }
+
     private static ReadOnlySpan<char> FunctionName(ReadOnlySpan<char> functionNameWithBrace)
     {
         // In most cases, there won't be any whitespace

@@ -25,6 +25,15 @@ or Fixed.
 
 #### Fixed
 
+- Both parsers take a call of a user function as an operand of the range, the intersection and the union
+  operators, and take a call of its result, as Excel 16 does
+  ([#85](https://github.com/XLibur/ClosedXML.Parser/issues/85)). A user function is any function that is no
+  built-in function: a VBA or add-in function, a `LAMBDA` in a defined name, `_xlfn.FOO`, `_xludf.foo`, or a
+  function behind a sheet or a book prefix, e.g. `Sheet1!foo`. `SUM(foo(A1):B3)`, `SUM(myLam(A1) B1:B3)`,
+  `foo(A1),B3`, `SUM(foo(A1)#:B3)` and `SUM(foo(A1)(1):B3)` parse. A built-in function that returns a value is
+  neither, so `SUM(SUM(A1):B3)` and `SUM(A1:A3)(1)` are refused, as in Excel. The call of `SUM(A1:A3)(1)` used to
+  parse. The parsers tell the two apart by a table of the built-in functions, generated from the function lists in
+  `FormulaLexer.g4`.
 - Both parsers take the implicit intersection operator `@` before any operand, not only before a reference
   (XLibur [#1330](https://github.com/XLibur/XLibur/issues/1330)). `@SEQUENCE(2)`, `SUM(@SEQUENCE(3))`,
   `@{1,2}`, `@1`, `@-A1:A3`, `@(A1:A3+1)` and `@LAMBDA(x,x)(A1:A3)` were refused with an unexpected token;
@@ -41,8 +50,6 @@ or Fixed.
   `SUM(XLOOKUP(1,A1:A3,B1:B3):XLOOKUP(3,A1:A3,B1:B3))` and refuses every other built-in function there, e.g.
   `FILTER`, `SORT` and `CHOOSECOLS`. The result of a call such as `LAMBDA(x,x)(A1)` is such an operand too.
   `data/excel/reference-operands.csv` records Excel 16 on 423 formulas, and a test checks both parsers against it.
-  A call of a user function, e.g. `foo(A1):B3`, is still refused, though Excel takes it
-  ([#85](https://github.com/XLibur/ClosedXML.Parser/issues/85)).
 - Both parsers take `@` after a reference in braces or a spill, joined by a space, e.g. `(A1:A3) @B1` and
   `A1# @B1`, as Excel 16 does ([#84](https://github.com/XLibur/ClosedXML.Parser/issues/84)). The space was in the
   `) ` or `# ` token, so neither parser saw the intersection operator.

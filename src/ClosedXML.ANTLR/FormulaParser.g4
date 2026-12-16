@@ -151,6 +151,11 @@ ref_spill_expression
  * BOOK_PREFIX NAME are a prefix for both.
  * Although #REF!A1 and such is not a valid according to grammar, it is a
  * result of sheet deletion in actual formulas.
+ *
+ * A call of a user function can return a reference, the same as a reference function, and Excel
+ * takes `foo(A1):B3`. A call of a built-in function that returns a value is no reference, and
+ * Excel refuses `SUM(A1):B3`. Only the name tells them apart, and the lexer has no token for the
+ * built-in functions, so the predicate looks the name up, see FormulaParser.Predicates.cs.
  */
 ref_atom_expression
         : expression_call
@@ -158,6 +163,7 @@ ref_atom_expression
         | OPEN_BRACE ref_expression CLOSE_BRACE
         | cell_reference
         | ref_function_call
+        | {IsUserFunctionCall()}? function_call
         | name_reference
         | structure_reference
         | dde_reference
@@ -328,8 +334,8 @@ ref_function_call
         ;
 
 /*
- * A call of the value of an expression, e.g. `LAMBDA(x,x*2)(3)`. Only a function call, a
- * reference function such as `IF` or an expression in braces can be called. The brace of the argument list must follow it
+ * A call of the value of an expression, e.g. `LAMBDA(x,x*2)(3)`. Only a call of a user
+ * function or of a reference function such as `IF`, or an expression in braces can be called. The brace of the argument list must follow it
  * without whitespace, because `(A1) (B1)` is an intersection. The lexer puts the whitespace
  * after `)` into its token, so the predicates look at the end of the closing token. The first
  * predicate is at the left edge, where ANTLR evaluates it while predicting between this rule
