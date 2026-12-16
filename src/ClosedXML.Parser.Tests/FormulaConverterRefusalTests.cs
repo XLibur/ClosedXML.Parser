@@ -85,6 +85,26 @@ public class FormulaConverterRefusalTests
     }
 
     /// <summary>
+    /// A formula within the nesting limit is refused, not crashed on, when the stack runs low first.
+    /// The limit counts levels, and how much stack a level takes depends on the build and the runtime:
+    /// a Debug build under net8.0 ran 1 MB out at 239 levels of an argument. A caller's thread can also
+    /// have less stack than that, or have spent some of it before the parse.
+    /// </summary>
+    [Fact]
+    public void A_formula_that_runs_the_stack_low_is_a_parsing_error()
+    {
+        const int withinTheLimit = 250;
+        var formula = string.Concat(Enumerable.Repeat("SUM(", withinTheLimit)) + "1" + new string(')', withinTheLimit);
+        Exception? thrown = null;
+        var thread = new Thread(() => thrown = Record.Exception(() => FormulaConverter.ToR1C1(formula, 1, 1)), 256 * 1024);
+
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<ParsingException>(thrown);
+    }
+
+    /// <summary>
     /// Nesting that stays within the limit is still parsed, so the limit refuses only the formulas
     /// no workbook holds. Excel accepts at most 64 levels of nested functions.
     /// </summary>
