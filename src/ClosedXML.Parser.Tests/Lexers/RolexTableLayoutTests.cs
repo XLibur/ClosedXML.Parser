@@ -3,7 +3,7 @@ using XLibur.Parser.Rolex;
 namespace XLibur.Parser.Tests.Lexers;
 
 /// <summary>
-/// <c>RolexLexer.FindTransition</c> stops reading a transition's ranges at the first one whose lower bound
+/// <c>LexerDfa</c> stops reading a transition's ranges at the first one whose lower bound
 /// is above the character, so it is only right while Rolex emits the ranges sorted. Nothing else would say
 /// so if a later Rolex build did not, and the short-input sweep would miss it for a rarely used character.
 /// These walk the whole of both tables and check the layout that the lexer relies on.

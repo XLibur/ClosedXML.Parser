@@ -774,7 +774,7 @@ internal static class TokenParser
 
     private sealed class A1ReferenceStyle : IReferenceStyle
     {
-        public int[] DfaTable => RolexA1Dfa.DfaTable;
+        public LexerDfa Dfa => LexerDfa.A1;
 
         public ReferenceArea ParseReference(ReadOnlySpan<char> formula, Token token) => ParseA1Reference(ReferenceText(formula, token));
 
@@ -788,7 +788,7 @@ internal static class TokenParser
 
     private sealed class R1C1ReferenceStyle : IReferenceStyle
     {
-        public int[] DfaTable => RolexR1C1Dfa.DfaTable;
+        public LexerDfa Dfa => LexerDfa.R1C1;
 
         public ReferenceArea ParseReference(ReadOnlySpan<char> formula, Token token) => ParseR1C1Reference(ReferenceText(formula, token));
 

@@ -111,7 +111,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         _input = formula;
         _context = context;
         _style = style;
-        RolexLexer.GetTokens(trimmedFormula, _style.DfaTable, _tokens);
+        RolexLexer.GetTokens(trimmedFormula, _style.Dfa, _tokens);
         if (ReferenceEquals(_style, TokenParser.A1Style))
             SplitNameBeforeCell(trimmedFormula);
         _factory = factory;
@@ -195,7 +195,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         // The row must be plain digits that the lexer reads as a cell together with the column.
         var cellLength = span.Length - colon - 1 + number.Length;
         var cell = formula.Slice(span.StartIndex + colon + 1, cellLength);
-        var (cellSymbol, cellTokenLength) = RolexLexer.GetToken(cell, 0, _style.DfaTable);
+        var (cellSymbol, cellTokenLength) = RolexLexer.GetToken(cell, 0, _style.Dfa);
         return cellSymbol == Token.A1_CELL && cellTokenLength == cellLength;
     }
 

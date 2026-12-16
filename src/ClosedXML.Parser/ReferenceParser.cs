@@ -30,7 +30,7 @@ public static class ReferenceParser
             throw new ArgumentNullException(nameof(text));
 
         sheetName = null;
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.Dfa);
         try
         {
             if (TryParse(tokens, text, TokenParser.A1Style, out area))
@@ -66,7 +66,7 @@ public static class ReferenceParser
         if (text is null)
             throw new ArgumentNullException(nameof(text));
 
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.Dfa);
         try
         {
             return TryParse(tokens, text, TokenParser.A1Style, out area);
@@ -97,7 +97,7 @@ public static class ReferenceParser
         if (text is null)
             throw new ArgumentNullException(nameof(text));
 
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.R1C1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.R1C1Style.Dfa);
         try
         {
             return TryParse(tokens, text, TokenParser.R1C1Style, out area);
@@ -151,7 +151,7 @@ public static class ReferenceParser
         if (text is null)
             throw new ArgumentNullException(nameof(text));
 
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.Dfa);
         try
         {
             return TryParseSheetA1(tokens, text, out sheetName, out area);
@@ -179,7 +179,7 @@ public static class ReferenceParser
         if (text is null)
             throw new ArgumentNullException(nameof(text));
 
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.Dfa);
         try
         {
             if (tokens.Count == 2 &&
@@ -213,7 +213,7 @@ public static class ReferenceParser
         if (text is null)
             throw new ArgumentNullException(nameof(text));
 
-        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.DfaTable);
+        var tokens = RolexLexer.RentTokens(text.AsSpan(), TokenParser.A1Style.Dfa);
         try
         {
             return TryParseSheetName(tokens, text, out sheetName, out name);
