@@ -67,6 +67,7 @@ public class FormulaConverterRefusalTests
     [InlineData("brace")]
     [InlineData("unary")]
     [InlineData("argument")]
+    [InlineData("implicit intersection")]
     public void A_formula_that_nests_too_deep_is_a_parsing_error(string shape)
     {
         const int tooDeep = 5_000;
@@ -74,6 +75,7 @@ public class FormulaConverterRefusalTests
         {
             "brace" => new string('(', tooDeep) + "1" + new string(')', tooDeep),
             "unary" => new string('-', tooDeep) + "1",
+            "implicit intersection" => new string('@', tooDeep) + "1",
             "argument" => string.Concat(Enumerable.Repeat("SUM(", tooDeep)) + "1" + new string(')', tooDeep),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };

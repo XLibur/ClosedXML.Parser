@@ -41,8 +41,12 @@ percent_expression
         : prefix_atom_expression PERCENT*
         ;
 
+/*
+ * Excel takes `@` before any operand, e.g. `@SEQUENCE(2)` or `@{1,2}`. Before a reference,
+ * the operand is the rest of the intersection, as in ref_implicit_expression.
+ */
 prefix_atom_expression
-        : (PLUS | MINUS) prefix_atom_expression
+        : (PLUS | MINUS | INTERSECT) prefix_atom_expression
         | atom_expression
         ;
 
@@ -198,7 +202,7 @@ arg_percent_expression
         ;
 
 arg_prefix_atom_expression
-        : (PLUS | MINUS) arg_prefix_atom_expression
+        : (PLUS | MINUS | INTERSECT) arg_prefix_atom_expression
         | arg_atom_expression
         ;
 

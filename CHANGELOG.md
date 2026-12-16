@@ -21,6 +21,17 @@ or Fixed.
 
 ## Unreleased
 
+### Formula parsers
+
+#### Fixed
+
+- Both parsers take the implicit intersection operator `@` before any operand, not only before a reference
+  (XLibur [#1330](https://github.com/XLibur/XLibur/issues/1330)). `@SEQUENCE(2)`, `SUM(@SEQUENCE(3))`,
+  `@{1,2}`, `@1`, `@-A1:A3`, `@(A1:A3+1)` and `@LAMBDA(x,x)(A1:A3)` were refused with an unexpected token;
+  Excel 16 accepts each, and a file stores it as `_xlfn.SINGLE(...)`. `@` binds as tightly as the unary
+  minus, so `@SEQUENCE(2)+1` is `(@SEQUENCE(2))+1`. Before a reference, its operand is still the rest of the
+  intersection, so a formula that parsed before parses to the same tree.
+
 ## v5.2.0 - 2026-11-03
 
 ### Formula parsers

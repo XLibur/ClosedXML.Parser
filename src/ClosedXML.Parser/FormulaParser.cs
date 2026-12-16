@@ -413,16 +413,16 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <para>
     /// <c>
     /// prefix_atom_expression
-    ///     : (PLUS | MINUS) prefix_atom_expression
+    ///     : (PLUS | MINUS | INTERSECT) prefix_atom_expression
     ///     | atom_expression
     ///     ;
     /// </c>
-    /// 
+    ///
     /// <c>
     /// arg_prefix_atom_expression
-    ///     : (PLUS | MINUS) arg_prefix_atom_expression
+    ///     : (PLUS | MINUS | INTERSECT) arg_prefix_atom_expression
     ///     | arg_atom_expression
-    ///     ;     
+    ///     ;
     /// </c>
     /// </para>
     /// </summary>
@@ -441,6 +441,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             case Token.MINUS:
                 op = UnaryOperation.Minus;
                 break;
+            case Token.INTERSECT:
+                return PrefixImplicitIntersection(skipRangeUnion, out isPureRef);
             default:
                 return AtomExpression(skipRangeUnion, out isPureRef);
         }
@@ -451,6 +453,22 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         _nestingDepth--;
         isPureRef = false;
         return _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), op, neutralAtom);
+    }
+
+    /// <summary>
+    /// Excel takes <c>@</c> before any operand, e.g. <c>@SEQUENCE(2)</c>, <c>@{1,2}</c> or <c>@-A1:A3</c>, and
+    /// <c>@SEQUENCE(2)+1</c> is <c>(@SEQUENCE(2))+1</c>. Before a reference, the operand is the rest of the
+    /// intersection, as in <c>ref_implicit_expression</c>, and the result is a reference that a union can follow.
+    /// </summary>
+    private TNode PrefixImplicitIntersection(bool skipRangeUnion, out bool isPureRef)
+    {
+        var start = _tokenSource.StartIndex;
+        Consume();
+        EnterNesting();
+        var operand = PrefixAtomExpression(true, out isPureRef);
+        _nestingDepth--;
+        var node = _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), UnaryOperation.ImplicitIntersection, operand);
+        return isPureRef && !skipRangeUnion ? RefExpression(new ReadAtom(node, start)) : node;
     }
 
     /// <summary>
