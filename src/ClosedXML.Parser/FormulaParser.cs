@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Runtime.CompilerServices;
 using XLibur.Parser.Rolex;
 using JetBrains.Annotations;
 
@@ -1512,18 +1513,28 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
     /// <summary>
     /// Descend one level of nesting, refusing a formula that nests deeper than
-    /// <see cref="MaxNestingDepth"/>.
+    /// <see cref="MaxNestingDepth"/>, or deeper than the stack left to the parser can hold.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Every caller pairs this with a decrement once the nested part is parsed. A formula that
     /// throws in between leaves the count standing, which costs nothing: <see cref="Start"/> sets
     /// it back to zero before the parser reads another formula.
+    /// </para>
+    /// <para>
+    /// The limit counts levels, not bytes of stack. A level of a Debug build takes more stack than
+    /// one of Release, and the caller's thread can be small or nearly spent, so 256 levels don't
+    /// always fit.
+    /// </para>
     /// </remarks>
     /// <exception cref="ParsingException">The formula nests too deep.</exception>
     private void EnterNesting()
     {
         if (++_nestingDepth > MaxNestingDepth)
             throw Error($"the formula nests deeper than the {MaxNestingDepth} levels a formula can have.");
+
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw Error("the formula nests deeper than the stack of the thread can hold.");
     }
 
     private Exception Error(string message)
