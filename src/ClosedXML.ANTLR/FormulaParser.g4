@@ -345,6 +345,10 @@ expression_call_arguments
         : {!IsSpaceAfterPreviousToken()}? OPEN_BRACE argument_list
         ;
 
+/*
+ * A function behind a sheet or a book prefix is a user function, even when it has the name of a
+ * reference function, e.g. `Sheet1!Drop(1)`.
+ */
 function_call
-        : (/*FUNCTION_LIST | FUTURE_FUNCTION_LIST |*/ CELL_FUNCTION_LIST | (SINGLE_SHEET_PREFIX | BOOK_PREFIX)? USER_DEFINED_FUNCTION_NAME) argument_list
+        : (/*FUNCTION_LIST | FUTURE_FUNCTION_LIST |*/ CELL_FUNCTION_LIST | USER_DEFINED_FUNCTION_NAME | (SINGLE_SHEET_PREFIX | BOOK_PREFIX) (USER_DEFINED_FUNCTION_NAME | REF_FUNCTION_LIST)) argument_list
         ;

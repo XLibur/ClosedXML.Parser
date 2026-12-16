@@ -610,8 +610,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 return LocalFunctionCall();
 
             default:
-                // function_call : SINGLE_SHEET_PREFIX USER_DEFINED_FUNCTION_NAME argument_list
-                if (_la == Token.SINGLE_SHEET_PREFIX && LL(1) == Token.USER_DEFINED_FUNCTION_NAME)
+                // function_call : SINGLE_SHEET_PREFIX (USER_DEFINED_FUNCTION_NAME | REF_FUNCTION_LIST) argument_list
+                if (_la == Token.SINGLE_SHEET_PREFIX && LL(1) is Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST)
                 {
                     isPureRef = false;
                     var start = _tokenSource.StartIndex;
@@ -626,8 +626,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                         : _factory.ExternalFunction(_context, range, prefix.BookIndex.Value, prefix.FirstSheet!, functionName, args);
                 }
 
-                // function_call : BOOK_PREFIX USER_DEFINED_FUNCTION_NAME argument_list
-                if (_la == Token.BOOK_PREFIX && LL(1) == Token.USER_DEFINED_FUNCTION_NAME)
+                // function_call : BOOK_PREFIX (USER_DEFINED_FUNCTION_NAME | REF_FUNCTION_LIST) argument_list
+                if (_la == Token.BOOK_PREFIX && LL(1) is Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST)
                 {
                     isPureRef = false;
                     var start = _tokenSource.StartIndex;
@@ -1339,7 +1339,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         if (_la is Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX)
         {
             // A prefix starts a call only when the name of a function follows it.
-            if (LL(1) != Token.USER_DEFINED_FUNCTION_NAME)
+            if (LL(1) is not (Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST))
                 return false;
 
             index++;

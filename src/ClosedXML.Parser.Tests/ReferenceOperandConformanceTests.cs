@@ -1,3 +1,5 @@
+using Xunit.Sdk;
+
 namespace XLibur.Parser.Tests;
 
 /// <summary>
@@ -12,15 +14,19 @@ public class ReferenceOperandConformanceTests
     private const string Recorded = "./data/excel/reference-operands.csv";
     private const string KnownDiffs = "./data/excel/reference-operands-known-diffs.csv";
 
-    public static IEnumerable<object[]> Cases() => DataSets.ReadRecords(Recorded).Select(r => new object[] { r[0], r[1], r[2] });
+    /// <summary>
+    /// Each formula and its verdict. A formula Excel took is checked as typed and as stored.
+    /// </summary>
+    public static IEnumerable<object[]> Cases() => DataSets.ReadRecords(Recorded)
+        .SelectMany(r => r[1] == "accept" ? new[] { r[0], r[2] } : new[] { r[0] }, (r, formula) => (formula, excel: r[1]))
+        .Distinct()
+        .Select(c => new object[] { c.formula, c.excel });
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Both_parsers_take_what_Excel_takes(string formula, string excel, string stored)
+    public void Both_parsers_take_what_Excel_takes(string formula, string excel)
     {
-        var agrees = excel == "accept"
-            ? ParsedByBothParsers(formula) && ParsedByBothParsers(stored)
-            : RefusedByBothParsers(formula);
+        var agrees = ParsedByBothParsers(formula) == (excel == "accept");
 
         if (DataSets.ReadCsv(KnownDiffs).Contains(formula))
             Assert.False(agrees, $"{formula} now agrees with Excel, so its row in {KnownDiffs} is stale. Remove it.");
@@ -28,31 +34,36 @@ public class ReferenceOperandConformanceTests
             Assert.True(agrees, $"Excel 16 does {excel} {formula}, the parsers don't.");
     }
 
+    /// <summary>
+    /// Do both parsers take the formula? They have to agree, and to build the same tree.
+    /// </summary>
     private static bool ParsedByBothParsers(string formula)
     {
+        AstNode? node;
         try
         {
-            var node = FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F());
-            AssertFormula.CstParsed(formula);
-            Assert.Equal(node, CstTree.Parse(formula));
-            return true;
+            node = FormulaParser<ScalarValue, AstNode, Ctx>.CellFormulaA1(formula, new Ctx(), new F());
         }
         catch (ParsingException)
         {
-            return false;
+            node = null;
         }
-    }
 
-    private static bool RefusedByBothParsers(string formula)
-    {
+        bool cstParsed;
         try
         {
-            AssertFormula.NotParsedByEitherParser(formula);
-            return true;
+            AssertFormula.CstParsed(formula);
+            cstParsed = true;
         }
-        catch (Xunit.Sdk.XunitException)
+        catch (XunitException)
         {
-            return false;
+            cstParsed = false;
         }
+
+        Assert.True(cstParsed == node is not null, $"Only the {(cstParsed ? "ANTLR" : "recursive descent")} parser takes {formula}.");
+        if (node is not null)
+            Assert.Equal(node, CstTree.Parse(formula));
+
+        return node is not null;
     }
 }

@@ -68,7 +68,8 @@ public partial class FormulaParser
         if (isPrefix)
         {
             // A prefix starts a call only when the name of a function follows it.
-            if (TokenStream.LT(2).Type != USER_DEFINED_FUNCTION_NAME)
+            var name = TokenStream.LT(2).Type;
+            if (name != USER_DEFINED_FUNCTION_NAME && name != REF_FUNCTION_LIST)
                 return false;
         }
         else if (first != OPEN_BRACE && first != USER_DEFINED_FUNCTION_NAME && first != REF_FUNCTION_LIST && first != CELL_FUNCTION_LIST)
