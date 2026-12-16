@@ -48,4 +48,17 @@ public class ValueFunctionsTests
     {
         Assert.False(ValueFunctions.Contains(name.AsSpan()));
     }
+
+    [Fact]
+    public void Answers_stay_right_when_names_share_and_evict_cache_slots()
+    {
+        var namesAndNearMisses = ValueFunctions.Names.SelectMany(name => new[] { name, name.ToLowerInvariant(), name + "X" }).ToList();
+        var expected = namesAndNearMisses.Select(name => ValueFunctions.Names.Contains(name.ToUpperInvariant())).ToList();
+
+        var askedFirst = namesAndNearMisses.Select(name => ValueFunctions.Contains(name.AsSpan())).ToList();
+        var askedAgain = namesAndNearMisses.Select(name => ValueFunctions.Contains(name.AsSpan())).ToList();
+
+        Assert.Equal(expected, askedFirst);
+        Assert.Equal(expected, askedAgain);
+    }
 }

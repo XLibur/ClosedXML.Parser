@@ -7,7 +7,7 @@
 /// </summary>
 internal static class StringCache
 {
-    private const int SlotCount = 64;
+    internal const int SlotCount = 64;
 
     /// <summary>
     /// The longest text kept. A sheet name is at most 31 characters, and a longer text is rarely
