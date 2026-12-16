@@ -1227,15 +1227,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 break;
 
             case Token.STRING_CONSTANT:
-                var token = GetCurrentToken();
-                Span<char> buffer = token.Length <= TokenParser.MaxStackAllocChars
-                    ? stackalloc char[TokenParser.MaxStackAllocChars]
-                    : new char[token.Length];
+                var text = ReadText(GetCurrentToken());
                 Consume();
                 symbolRange = new SymbolRange(start, _tokenSource.StartIndex);
-                value = ConvertTextValue(token, out var slice, ref buffer)
-                    ? _factory.TextValue(_context, symbolRange, slice.ToString())
-                    : _factory.TextValue(_context, symbolRange, buffer.ToString());
+                value = _factory.TextValue(_context, symbolRange, text);
                 break;
 
             default:
@@ -1445,30 +1440,23 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         return ParseNumber(GetCurrentToken());
     }
 
-    private string ConvertText()
-    {
-        var token = GetCurrentToken();
-        Span<char> buffer = token.Length <= TokenParser.MaxStackAllocChars
-            ? stackalloc char[TokenParser.MaxStackAllocChars]
-            : new char[token.Length];
-        return ConvertTextValue(token, out var slice, ref buffer)
-            ? slice.ToString()
-            : buffer.ToString();
-    }
+    private string ConvertText() => ReadText(GetCurrentToken());
 
-    private static bool ConvertTextValue(ReadOnlySpan<char> token, out ReadOnlySpan<char> copy, ref Span<char> buffer)
+    /// <summary>
+    /// The text of a <c>STRING_CONSTANT</c> token, without the enclosing quotes and with each doubled quote
+    /// written once.
+    /// </summary>
+    private static string ReadText(ReadOnlySpan<char> token)
     {
         var text = token.Slice(1, token.Length - 2);
         var indexOfDQuote = text.IndexOf('"');
-        var textMustBeUnescaped = indexOfDQuote >= 0;
-        if (!textMustBeUnescaped)
-        {
-            copy = text;
-            return true;
-        }
+        if (indexOfDQuote < 0)
+            return text.ToString();
 
-        Span<char> unescaped = buffer;
-        var tail = unescaped;
+        Span<char> buffer = text.Length <= TokenParser.MaxStackAllocChars
+            ? stackalloc char[TokenParser.MaxStackAllocChars]
+            : new char[text.Length];
+        var tail = buffer;
         var quoteCount = 0;
         do
         {
@@ -1481,9 +1469,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         } while (indexOfDQuote >= 0);
 
         text.CopyTo(tail);
-        buffer = unescaped.Slice(0, token.Length - 2 - quoteCount);
-        copy = default;
-        return false;
+        return buffer.Slice(0, token.Length - 2 - quoteCount).ToString();
     }
 
     private TNode LocalFunctionCall()

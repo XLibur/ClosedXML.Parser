@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using XLibur.Parser.Rolex;
 using static XLibur.Parser.ReferenceAxisType;
 
@@ -699,14 +699,26 @@ internal static class TokenParser
     /// </remarks>
     private static int GetStructuredName(ReadOnlySpan<char> input, int startIdx, out string columnName, bool stopAtRange = true)
     {
+        var bracketed = input[startIdx] == '[';
+        var i = startIdx + (bracketed ? 1 : 0);
+        var nameStart = i;
+        var endsAtColon = stopAtRange && !bracketed;
+        var c = input[i];
+        while (c is not (']' or '\'') && (!endsAtColon || c is not ':'))
+            c = input[++i];
+
+        if (c != '\'')
+        {
+            columnName = input.Slice(nameStart, i - nameStart).ToString();
+            return i + (c == ']' ? 1 : 0); // char after last bracket
+        }
+
+        // A tick escapes the char after it, so the name is copied without the ticks.
         Span<char> buffer = input.Length <= MaxStackAllocChars
             ? stackalloc char[MaxStackAllocChars]
             : new char[input.Length];
-        var bufferIdx = 0;
-        var bracketed = input[startIdx] == '[';
-        var i = startIdx + (bracketed ? 1 : 0);
-        var endsAtColon = stopAtRange && !bracketed;
-        var c = input[i];
+        input.Slice(nameStart, i - nameStart).CopyTo(buffer);
+        var bufferIdx = i - nameStart;
         for (; c is not ']' && (!endsAtColon || c is not ':'); c = input[++i])
         {
             if (c == '\'')
