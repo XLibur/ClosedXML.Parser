@@ -710,7 +710,7 @@ internal static class TokenParser
         if (c != '\'')
         {
             columnName = StringCache.Get(input.Slice(nameStart, i - nameStart));
-            return i + (c == ']' ? 1 : 0); // char after last bracket
+            return i + (c == ']' ? 1 : 0);
         }
 
         // A tick escapes the char after it, so the name is copied without the ticks.

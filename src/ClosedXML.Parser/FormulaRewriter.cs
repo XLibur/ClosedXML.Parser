@@ -135,9 +135,9 @@ public partial class FormulaModifier
             if (modifiedSheet is null)
                 return ctx.Replace(range, REF_ERROR);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(error);
-            return ctx.Replace(range, textStart);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(error);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol NumberNode(ModContext ctx, SymbolRange range, double value)
@@ -159,10 +159,9 @@ public partial class FormulaModifier
             if (modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
-                .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.AppendRef(modifiedReference.Value);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol SheetReference(ModContext ctx, SymbolRange range, string sheet, ReferenceArea reference)
@@ -175,11 +174,11 @@ public partial class FormulaModifier
             if (modifiedSheet == sheet && modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(modifiedSheet))
                 .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol BangReference(ModContext ctx, SymbolRange range, ReferenceArea reference)
@@ -191,11 +190,11 @@ public partial class FormulaModifier
             if (modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Bang)
                 .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol Reference3D(ModContext ctx, SymbolRange range, string firstSheet, string lastSheet, ReferenceArea reference)
@@ -210,11 +209,11 @@ public partial class FormulaModifier
             if (modifiedFirstSheet == firstSheet && modifiedLastSheet == lastSheet && modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Range(modifiedFirstSheet, modifiedLastSheet))
                 .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalSheetReference(ModContext ctx, SymbolRange range, int workbookIndex, string sheet, ReferenceArea reference)
@@ -227,11 +226,11 @@ public partial class FormulaModifier
             if (modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(sheet, workbookIndex))
                 .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalReference3D(ModContext ctx, SymbolRange range, int workbookIndex, string firstSheet, string lastSheet, ReferenceArea reference)
@@ -244,11 +243,11 @@ public partial class FormulaModifier
             if (modifiedReference.Value == reference)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Range(firstSheet, lastSheet, workbookIndex))
                 .AppendRef(modifiedReference.Value);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol Function(ModContext ctx, SymbolRange range, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
@@ -256,9 +255,9 @@ public partial class FormulaModifier
             var modifiedFunction = ctx.Modifier.ModifyFunction(ctx, functionName);
             if (!modifiedFunction.SequenceEqual(functionName))
             {
-                var textStart = ctx.Replacements.Length;
-                ctx.Replacements.Append(modifiedFunction);
-                return ReplaceCallee(ctx, range, arguments, textStart);
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.Append(modifiedFunction);
+                return ReplaceCallee(ctx, range, arguments, replacement);
             }
 
             return Combine(range, AllOriginal(arguments));
@@ -272,9 +271,9 @@ public partial class FormulaModifier
 
             if (modifiedSheet != sheetName)
             {
-                var textStart = ctx.Replacements.Length;
-                ctx.Replacements.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(functionName);
-                return ReplaceCallee(ctx, range, arguments, textStart);
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.AppendPrefix(SheetPrefix.Sheet(modifiedSheet)).Append(functionName);
+                return ReplaceCallee(ctx, range, arguments, replacement);
             }
 
             return Combine(range, AllOriginal(arguments));
@@ -300,9 +299,9 @@ public partial class FormulaModifier
 
             if (modifiedCell.Value != cell)
             {
-                var textStart = ctx.Replacements.Length;
-                ctx.Replacements.AppendRef(modifiedCell.Value);
-                return ReplaceCallee(ctx, range, arguments, textStart);
+                var replacement = ctx.BeginReplacement();
+                replacement.Text.AppendRef(modifiedCell.Value);
+                return ReplaceCallee(ctx, range, arguments, replacement);
             }
 
             return Combine(range, AllOriginal(arguments));
@@ -323,9 +322,9 @@ public partial class FormulaModifier
             if (modifiedTable == table)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements.Append(modifiedTable).Append(GetIntraTableReference(area, firstColumn, lastColumn));
-            return ctx.Replace(range, textStart);
+            var replacement = ctx.BeginReplacement();
+            replacement.Text.Append(modifiedTable).Append(GetIntraTableReference(area, firstColumn, lastColumn));
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol ExternalStructureReference(ModContext ctx, SymbolRange range, int workbookIndex, string table, StructuredReferenceArea area, string? firstColumn, string? lastColumn)
@@ -348,11 +347,11 @@ public partial class FormulaModifier
             if (modifiedSheet == sheet)
                 return TransformedSymbol.CopyOriginal(range);
 
-            var textStart = ctx.Replacements.Length;
-            ctx.Replacements
+            var replacement = ctx.BeginReplacement();
+            replacement.Text
                 .AppendPrefix(SheetPrefix.Sheet(modifiedSheet))
                 .Append(name);
-            return ctx.Replace(range, textStart);
+            return ctx.Replace(range, replacement);
         }
 
         public TransformedSymbol BangName(ModContext ctx, SymbolRange range, string name)
@@ -425,10 +424,10 @@ public partial class FormulaModifier
         }
 
         /// <summary>
-        /// Replace the callee of a call, everything before the brace of its argument list, with the text
-        /// appended since <paramref name="textStart"/>. The arguments keep their own replacements.
+        /// Replace the callee of a call, everything before the brace of its argument list. The arguments keep
+        /// their own replacements.
         /// </summary>
-        private static TransformedSymbol ReplaceCallee(ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments, int textStart)
+        private static TransformedSymbol ReplaceCallee(ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments, ModContext.Replacement replacement)
         {
             var argumentsStart = arguments.Count == 0 ? range.End : arguments[0].OriginalRange.Start;
             var formula = ctx.Formula;
@@ -436,7 +435,7 @@ public partial class FormulaModifier
             while (formula[braceIdx] != '(')
                 braceIdx--;
 
-            ctx.ReplaceCallee(range.Start, braceIdx, textStart);
+            ctx.ReplaceCallee(range.Start, braceIdx, replacement);
             return TransformedSymbol.Changed(range);
         }
 

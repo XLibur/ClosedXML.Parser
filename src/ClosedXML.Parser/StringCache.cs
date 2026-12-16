@@ -1,4 +1,4 @@
-namespace XLibur.Parser;
+﻿namespace XLibur.Parser;
 
 /// <summary>
 /// The strings a thread recently made of names in formulas. A workbook names the same few sheets,
@@ -27,7 +27,7 @@ internal static class StringCache
             return text.ToString();
 
         var slots = t_slots ??= new string?[SlotCount];
-        var slot = (text.Length * 31 + text[0] * 7 + text[text.Length - 1]) & (SlotCount - 1);
+        var slot = SlotOf(text);
         var cached = slots[slot];
         if (cached is not null && text.SequenceEqual(cached.AsSpan()))
             return cached;
@@ -36,4 +36,6 @@ internal static class StringCache
         slots[slot] = created;
         return created;
     }
+
+    internal static int SlotOf(ReadOnlySpan<char> text) => (text.Length * 31 + text[0] * 7 + text[text.Length - 1]) & (SlotCount - 1);
 }

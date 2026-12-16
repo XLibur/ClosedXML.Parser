@@ -114,7 +114,6 @@ internal class RolexLexer
     /// </summary>
     /// <param name="input">Formula to read from.</param>
     /// <param name="startIdx">Index of the first char of the token.</param>
-    /// <param name="dfa">The DFA of the reference style.</param>
     internal static (int SymbolId, int Length) GetToken(ReadOnlySpan<char> input, int startIdx, LexerDfa dfa)
     {
         var dfaState = LexerDfa.StartState;

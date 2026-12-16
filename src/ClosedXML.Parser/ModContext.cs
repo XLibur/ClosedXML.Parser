@@ -76,49 +76,41 @@ public class ModContext
     private StringBuilder? _replacements;
 
     /// <summary>
-    /// The buffer a replacement appends its text to. The replacement starts at its length now, and ends
-    /// with <see cref="Replace(SymbolRange, int)"/> or <see cref="ReplaceCallee"/>.
+    /// Start the text of a replacement. Append it to <see cref="Replacement.Text"/>, then put it in with
+    /// <see cref="Replace(SymbolRange, Replacement)"/> or <see cref="ReplaceCallee"/>.
     /// </summary>
-    internal StringBuilder Replacements => _replacements ??= new StringBuilder();
+    internal Replacement BeginReplacement() => new(_replacements ??= new StringBuilder());
 
-    /// <summary>
-    /// Replace <paramref name="range"/> with <paramref name="text"/>.
-    /// </summary>
     internal TransformedSymbol Replace(SymbolRange range, string text)
     {
-        var textStart = Replacements.Length;
-        _replacements!.Append(text);
-        return Replace(range, textStart);
+        var replacement = BeginReplacement();
+        replacement.Text.Append(text);
+        return Replace(range, replacement);
     }
 
     /// <summary>
-    /// Replace <paramref name="range"/> with the text appended to <see cref="Replacements"/> since it was
-    /// <paramref name="textStart"/> long. The replacement covers the nodes inside the range, so their
+    /// Replace <paramref name="range"/>. The replacement covers the nodes inside the range, so their
     /// replacements are dropped.
     /// </summary>
-    internal TransformedSymbol Replace(SymbolRange range, int textStart)
+    internal TransformedSymbol Replace(SymbolRange range, Replacement replacement)
     {
         var edits = _edits ??= new List<Edit>();
         var first = FirstEditFrom(range.Start);
         edits.RemoveRange(first, edits.Count - first);
-        edits.Add(new Edit(range.Start, range.End, textStart, _replacements!.Length - textStart));
+        edits.Add(replacement.ToEdit(range.Start, range.End));
         return TransformedSymbol.Changed(range);
     }
 
     /// <summary>
-    /// Replace the callee of a call, the text from <paramref name="start"/> to <paramref name="end"/>, with
-    /// the text appended to <see cref="Replacements"/> since it was <paramref name="textStart"/> long. The
+    /// Replace the callee of a call, the text from <paramref name="start"/> to <paramref name="end"/>. The
     /// arguments of the call come after the callee and keep their replacements.
     /// </summary>
-    internal void ReplaceCallee(int start, int end, int textStart)
+    internal void ReplaceCallee(int start, int end, Replacement replacement)
     {
         var edits = _edits ??= new List<Edit>();
-        edits.Insert(FirstEditFrom(start), new Edit(start, end, textStart, _replacements!.Length - textStart));
+        edits.Insert(FirstEditFrom(start), replacement.ToEdit(start, end));
     }
 
-    /// <summary>
-    /// The formula with the replacements put in.
-    /// </summary>
     internal string ApplyEdits()
     {
         if (_edits is null || _edits.Count == 0)
@@ -158,5 +150,23 @@ public class ModContext
         return index;
     }
 
-    private readonly record struct Edit(int Start, int End, int TextStart, int TextLength);
+    /// <summary>
+    /// The text of one replacement, from where it starts in the shared buffer to the buffer's end.
+    /// </summary>
+    internal readonly struct Replacement
+    {
+        private readonly int _textStart;
+
+        internal Replacement(StringBuilder text)
+        {
+            Text = text;
+            _textStart = text.Length;
+        }
+
+        internal StringBuilder Text { get; }
+
+        internal Edit ToEdit(int start, int end) => new(start, end, _textStart, Text.Length - _textStart);
+    }
+
+    internal readonly record struct Edit(int Start, int End, int TextStart, int TextLength);
 }

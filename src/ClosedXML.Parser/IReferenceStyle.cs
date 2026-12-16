@@ -1,4 +1,4 @@
-using XLibur.Parser.Rolex;
+﻿using XLibur.Parser.Rolex;
 
 namespace XLibur.Parser;
 
@@ -9,9 +9,6 @@ namespace XLibur.Parser;
 /// </summary>
 internal interface IReferenceStyle
 {
-    /// <summary>
-    /// The DFA the lexer has to use for this reference style.
-    /// </summary>
     LexerDfa Dfa { get; }
 
     /// <summary>

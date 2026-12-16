@@ -1,4 +1,4 @@
-namespace XLibur.Parser.Tests;
+﻿namespace XLibur.Parser.Tests;
 
 public class StringCacheTests
 {
@@ -15,8 +15,8 @@ public class StringCacheTests
     [Fact]
     public void Texts_sharing_a_slot_each_read_back_as_themselves()
     {
-        // Same length, first and last char, so both land in one slot.
         var texts = new[] { "AxB", "AyB", "AxB", "AzB", "AyB" };
+        Assert.Equal(StringCache.SlotOf("AxB".AsSpan()), StringCache.SlotOf("AyB".AsSpan()));
         foreach (var text in texts)
             Assert.Equal(text, StringCache.Get(text.AsSpan()));
     }

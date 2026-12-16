@@ -1,4 +1,4 @@
-namespace XLibur.Parser.Rolex;
+﻿namespace XLibur.Parser.Rolex;
 
 /// <summary>
 /// A lexer DFA in a form fast to step through. The table Rolex emits finds a transition by searching
@@ -80,9 +80,6 @@ internal sealed class LexerDfa
         }
     }
 
-    /// <summary>
-    /// The state the start of a token is in.
-    /// </summary>
     internal const int StartState = 0;
 
     /// <summary>
