@@ -458,7 +458,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <summary>
     /// Excel takes <c>@</c> before any operand, e.g. <c>@SEQUENCE(2)</c>, <c>@{1,2}</c> or <c>@-A1:A3</c>, and
     /// <c>@SEQUENCE(2)+1</c> is <c>(@SEQUENCE(2))+1</c>. Before a reference, the operand is the rest of the
-    /// intersection, as in <c>ref_implicit_expression</c>, and the result is a reference that a union can follow.
+    /// intersection, as in <c>ref_implicit_expression</c>. A union can follow, whatever the operand:
+    /// Excel takes <c>(@A1,B1)</c> and <c>(@-A1,B1)</c>.
     /// </summary>
     private TNode PrefixImplicitIntersection(bool skipRangeUnion, out bool isPureRef)
     {
@@ -468,7 +469,11 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         var operand = PrefixAtomExpression(true, out isPureRef);
         _nestingDepth--;
         var node = _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), UnaryOperation.ImplicitIntersection, operand);
-        return isPureRef && !skipRangeUnion ? RefExpression(new ReadAtom(node, start)) : node;
+        if (skipRangeUnion || _la != Token.COMMA)
+            return node;
+
+        isPureRef = true;
+        return RefExpression(new ReadAtom(node, start));
     }
 
     /// <summary>

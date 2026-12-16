@@ -111,6 +111,35 @@ public class PrefixAtomExpressionRuleTests
         AssertFormula.CstParsed("(@A1:A3,B1)");
     }
 
+    /// <summary>
+    /// Excel 16 takes <c>=SUM((@-A1,B1))</c> and <c>=SUM((@+A1,B1))</c>, and gives <c>#VALUE!</c> for each.
+    /// </summary>
+    [Theory]
+    [InlineData("(@-A1,B1)", UnaryOperation.Minus)]
+    [InlineData("(@+A1,B1)", UnaryOperation.Plus)]
+    public void Union_can_follow_implicit_intersection_of_signed_reference(string formula, UnaryOperation sign)
+    {
+        var expectedNode = new BinaryNode(BinaryOperation.Union)
+        {
+            Children = new AstNode[]
+            {
+                new UnaryNode(UnaryOperation.ImplicitIntersection,
+                    new UnaryNode(sign, new ReferenceNode(new ReferenceArea(1, 1, A1)))),
+                new ReferenceNode(new ReferenceArea(1, 2, A1))
+            }
+        };
+        AssertFormula.SingleNodeParsed(formula, expectedNode);
+        AssertFormula.CstParsed(formula);
+    }
+
+    /// <summary>The operand of <c>@</c> takes one spill operator, and the grammar allows no second.</summary>
+    [Fact]
+    public void Implicit_intersection_of_reference_takes_one_spill_operator()
+    {
+        AssertFormula.CheckParsingErrorContains("@A1##", "the rest `#` wasn't.");
+        AssertFormula.CstNotParsed("@A1##");
+    }
+
     [Fact]
     public void Conversion_keeps_implicit_intersection_of_a_function()
     {
