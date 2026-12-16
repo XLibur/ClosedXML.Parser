@@ -103,7 +103,7 @@ public class RefAtomExpressionRuleTests
     [Fact]
     public void Non_ref_function_cant_be_ref_atom()
     {
-        AssertFormula.CheckParsingErrorContains("FUNC(),#REF!", "The formula `FUNC(),#REF!` wasn't parsed correctly. The expression `FUNC()` was parsed, but the rest `,#REF!` wasn't.");
+        AssertFormula.CheckParsingErrorContains("SUM(),#REF!", "The formula `SUM(),#REF!` wasn't parsed correctly. The expression `SUM()` was parsed, but the rest `,#REF!` wasn't.");
     }
 
     private static void VerifyNode(string formula, AstNode node)

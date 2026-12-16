@@ -64,18 +64,8 @@ public partial class FormulaParser
     private bool IsExpressionCall()
     {
         var first = CurrentToken.Type;
-        var isPrefix = first == SINGLE_SHEET_PREFIX || first == BOOK_PREFIX;
-        if (isPrefix)
-        {
-            // A prefix starts a call only when the name of a function follows it.
-            var name = TokenStream.LT(2).Type;
-            if (name != USER_DEFINED_FUNCTION_NAME && name != REF_FUNCTION_LIST)
-                return false;
-        }
-        else if (first != OPEN_BRACE && first != USER_DEFINED_FUNCTION_NAME && first != REF_FUNCTION_LIST && first != CELL_FUNCTION_LIST)
-        {
+        if (!IsUserFunctionCall() && first != OPEN_BRACE && first != REF_FUNCTION_LIST)
             return false;
-        }
 
         var depth = 0;
         for (var i = 1; ; i++)
@@ -102,6 +92,22 @@ public partial class FormulaParser
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Does a call of a user function start at the current token? Its call can be an operand of a reference operator
+    /// and can be called, the same as a call of a reference function. A function behind a sheet or a book prefix is a
+    /// defined name, so it is a user function whatever its name.
+    /// </summary>
+    private bool IsUserFunctionCall()
+    {
+        var token = CurrentToken;
+        return token.Type switch
+        {
+            USER_DEFINED_FUNCTION_NAME or CELL_FUNCTION_LIST => TokenParser.IsUserFunction(token.Text.AsSpan(), WholeToken(token.Type, token.Text)),
+            SINGLE_SHEET_PREFIX or BOOK_PREFIX => TokenStream.LT(2).Type is USER_DEFINED_FUNCTION_NAME or REF_FUNCTION_LIST,
+            _ => false,
+        };
     }
 
     /// <summary>

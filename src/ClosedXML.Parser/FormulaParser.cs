@@ -490,10 +490,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
     /// <summary>
     /// An atom, followed by the argument lists that call it: <c>LAMBDA(x,x)(3)</c> or <c>(f)(3)</c>. Only
-    /// a function call, a reference function such as <c>IF</c>, or an expression in braces can be called, and the brace of an argument list
+    /// a call of a reference function such as <c>IF</c> or of a user function, or an expression in braces can be called, and the brace of an argument list
     /// must follow it without whitespace, because <c>(A1) (B1)</c> is an intersection.
     /// A call can return a reference, the same as a reference function, so the parser goes on as ref_expression
-    /// with it: Excel takes <c>LAMBDA(x,x)(A1):B3</c>.
+    /// with it: Excel takes <c>LAMBDA(x,x)(A1):B3</c> and <c>foo(A1):B3</c>.
     /// </summary>
     private TNode AtomExpression(bool skipRangeUnion, out bool isPureRef)
     {
@@ -504,8 +504,13 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             return CallAsRefExpression(LocalFunctionCall(), start, skipRangeUnion);
         }
 
-        var callable = _la is Token.OPEN_BRACE or Token.CELL_FUNCTION_LIST or Token.USER_DEFINED_FUNCTION_NAME
-            or Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX;
+        if (IsUserFunctionCall())
+        {
+            isPureRef = true;
+            return CallAsRefExpression(PrimaryAtomExpression(skipRangeUnion, out _), start, skipRangeUnion);
+        }
+
+        var callable = _la == Token.OPEN_BRACE;
         var node = PrimaryAtomExpression(skipRangeUnion, out isPureRef);
         if (!callable || isPureRef || _la != Token.OPEN_BRACE || IsSpaceAfterPreviousToken())
             return node;
@@ -710,7 +715,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         // The lexer puts the whitespace after an operator into its token, so the space of `(A1) B2` is the end of
         // the `) ` CLOSE_BRACE token and there is no SPACE token for the operator. The space is the operator only
         // when a ref_atom_expression follows, e.g. the space of `(A1) + B2` belongs to no operator.
-        while (!endsWithImplicit && (_la == Token.SPACE || ((StartsRefAtomExpression(_la) || IsExpressionCall()) && IsSpaceAfterPreviousToken())))
+        while (!endsWithImplicit && (_la == Token.SPACE || ((StartsRefAtomExpression(_la) || IsUserFunctionCall()) && IsSpaceAfterPreviousToken())))
         {
             if (_la == Token.SPACE)
                 Consume();
@@ -794,6 +799,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             var callee = _la == Token.REF_FUNCTION_LIST ? LocalFunctionCall() : PrimaryAtomExpression(false, out _);
             return CallSuffixes(callee, start);
         }
+
+        // function_call of a user function
+        if (IsUserFunctionCall())
+            return PrimaryAtomExpression(false, out _);
 
         switch (_la)
         {
@@ -1337,15 +1346,12 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     private bool IsExpressionCall()
     {
         var index = _tokenIndex;
-        if (_la is Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX)
+        if (IsUserFunctionCall())
         {
-            // A prefix starts a call only when the name of a function follows it.
-            if (LL(1) is not (Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST))
-                return false;
-
-            index++;
+            if (_la is Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX)
+                index++;
         }
-        else if (_la is not (Token.OPEN_BRACE or Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST or Token.CELL_FUNCTION_LIST))
+        else if (_la is not (Token.OPEN_BRACE or Token.REF_FUNCTION_LIST))
         {
             return false;
         }
@@ -1373,6 +1379,21 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Does a call of a user function start at the current token? Excel 16 takes it as an operand of a reference
+    /// operator and calls its result, the same as a call of a reference function. A function behind a sheet or a
+    /// book prefix is a defined name, so it is a user function whatever its name.
+    /// </summary>
+    private bool IsUserFunctionCall()
+    {
+        return _la switch
+        {
+            Token.USER_DEFINED_FUNCTION_NAME or Token.CELL_FUNCTION_LIST => TokenParser.IsUserFunction(_input.AsSpan(), _tokenSource),
+            Token.SINGLE_SHEET_PREFIX or Token.BOOK_PREFIX => LL(1) is Token.USER_DEFINED_FUNCTION_NAME or Token.REF_FUNCTION_LIST,
+            _ => false,
+        };
     }
 
     /// <summary>
