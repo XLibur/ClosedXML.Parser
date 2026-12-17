@@ -43,6 +43,8 @@ or Fixed.
 - A parse of an A1 formula with no column span, such as `A:B`, skips the search for a `LET` name or a `LAMBDA`
   parameter before a cell, e.g. the `r` of `r:A3`. The search checked each pair of tokens on every parse and took
   about 3.5% of the time of a parse; looking for a span first halves that.
+- Reading a sheet prefix such as `Sheet1!` trims whitespace only when the prefix doesn't end at its `!`, which
+  saves about 1 ns of the about 20 ns the read takes.
 
 #### Fixed
 
