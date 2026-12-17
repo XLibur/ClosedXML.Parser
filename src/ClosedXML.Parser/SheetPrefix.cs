@@ -91,7 +91,9 @@ internal readonly record struct SheetPrefix
         Debug.Assert(token.SymbolId == Token.SINGLE_SHEET_PREFIX);
 
         // There can be whitespaces after exclamation mark at the end of a token.
-        var input = Text(formula, token).TrimEnd();
+        var input = Text(formula, token);
+        if (input[input.Length - 1] != '!')
+            input = input.TrimEnd();
         var isEscaped = input[0] == '\'';
         input = isEscaped
             ? input.Slice(1, input.Length - 3) // second sheet name ends with TICK EXCLAMATION_MARK ('!).
