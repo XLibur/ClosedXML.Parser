@@ -29,6 +29,14 @@ or Fixed.
 - Reading a sheet prefix such as `Sheet1!` trims whitespace only when the prefix doesn't end at its `!`, which
   saves about 1 ns of the about 20 ns the read takes.
 
+### Formula modification and conversion
+
+#### Changed
+
+- A conversion or a modification reuses its edit list and its text buffer from one formula to the next on a
+  thread. Over the formula samples of the data sets, a conversion to R1C1 allocates 200 B where it allocated
+  534 B (Enron), and 224 B where it allocated 569 B (EUSES). It is about 14% and 9% faster.
+
 ## v5.3.0 - 2026-12-16
 
 ### Formula parsers

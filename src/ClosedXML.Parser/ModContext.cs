@@ -8,6 +8,30 @@ namespace XLibur.Parser;
 /// </summary>
 public class ModContext
 {
+    /// <summary>
+    /// The most edits a list can have room for and still be kept for the next modification. One huge
+    /// formula shouldn't pin a large array for the life of a thread.
+    /// </summary>
+    private const int MaxKeptEdits = 256;
+
+    /// <summary>
+    /// The most characters a buffer can have room for and still be kept for the next modification.
+    /// </summary>
+    private const int MaxKeptChars = 1024;
+
+    /// <summary>
+    /// An edit list the thread keeps for its next modification. It is null while a modification is using
+    /// it, so a modifier that modifies another formula gets a list of its own.
+    /// </summary>
+    [ThreadStatic]
+    private static List<Edit>? t_edits;
+
+    /// <summary>
+    /// A buffer of replacements the thread keeps, the same way as <see cref="t_edits"/>.
+    /// </summary>
+    [ThreadStatic]
+    private static StringBuilder? t_replacements;
+
     internal ModContext(string formula, string sheet, int row, int col, bool isA1, FormulaModifier modifier)
     {
         // A formula that is empty or nothing but whitespace is refused, but by the parser and as a
@@ -79,7 +103,7 @@ public class ModContext
     /// Start the text of a replacement. Append it to <see cref="Replacement.Text"/>, then put it in with
     /// <see cref="Replace(SymbolRange, Replacement)"/> or <see cref="ReplaceCallee"/>.
     /// </summary>
-    internal Replacement BeginReplacement() => new(_replacements ??= new StringBuilder());
+    internal Replacement BeginReplacement() => new(_replacements ??= RentReplacements());
 
     internal TransformedSymbol Replace(SymbolRange range, string text)
     {
@@ -94,7 +118,7 @@ public class ModContext
     /// </summary>
     internal TransformedSymbol Replace(SymbolRange range, Replacement replacement)
     {
-        var edits = _edits ??= new List<Edit>();
+        var edits = _edits ??= RentEdits();
         var first = FirstEditFrom(range.Start);
         edits.RemoveRange(first, edits.Count - first);
         edits.Add(replacement.ToEdit(range.Start, range.End));
@@ -107,7 +131,7 @@ public class ModContext
     /// </summary>
     internal void ReplaceCallee(int start, int end, Replacement replacement)
     {
-        var edits = _edits ??= new List<Edit>();
+        var edits = _edits ??= RentEdits();
         edits.Insert(FirstEditFrom(start), replacement.ToEdit(start, end));
     }
 
@@ -135,6 +159,42 @@ public class ModContext
 
             formula.Slice(read).CopyTo(output);
         });
+    }
+
+    /// <summary>
+    /// Give the buffers back to the thread. The context keeps no reference to them, because a modifier can
+    /// hold on to the context after the modification is over.
+    /// </summary>
+    internal void ReturnBuffers()
+    {
+        if (_edits is { Capacity: <= MaxKeptEdits } edits)
+        {
+            edits.Clear();
+            t_edits = edits;
+        }
+
+        if (_replacements is { Capacity: <= MaxKeptChars } replacements)
+        {
+            replacements.Clear();
+            t_replacements = replacements;
+        }
+
+        _edits = null;
+        _replacements = null;
+    }
+
+    private static List<Edit> RentEdits()
+    {
+        var edits = t_edits ?? new List<Edit>();
+        t_edits = null;
+        return edits;
+    }
+
+    private static StringBuilder RentReplacements()
+    {
+        var replacements = t_replacements ?? new StringBuilder();
+        t_replacements = null;
+        return replacements;
     }
 
     /// <summary>

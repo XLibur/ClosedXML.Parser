@@ -77,12 +77,19 @@ public static class FormulaConverter
     private static string Modify(string formula, string sheet, int row, int col, bool isA1, FormulaModifier modifier)
     {
         var ctx = new ModContext(formula, sheet, row, col, isA1, modifier);
-        if (isA1)
-            FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaA1(formula, ctx, FormulaModifier.Factory);
-        else
-            FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaR1C1(formula, ctx, FormulaModifier.Factory);
+        try
+        {
+            if (isA1)
+                FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaA1(formula, ctx, FormulaModifier.Factory);
+            else
+                FormulaParser<TransformedSymbol, TransformedSymbol, ModContext>.CellFormulaR1C1(formula, ctx, FormulaModifier.Factory);
 
-        return ctx.ApplyEdits();
+            return ctx.ApplyEdits();
+        }
+        finally
+        {
+            ctx.ReturnBuffers();
+        }
     }
 
     private sealed class ToR1C1Modifier : FormulaModifier

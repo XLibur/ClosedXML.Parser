@@ -36,6 +36,15 @@ public class ParserReuseTests
     }
 
     [Fact]
+    public void Converting_a_reference_allocates_only_the_context_and_the_result()
+    {
+        var bytesPerConversion = MeasureBytesPerCall(static () => FormulaConverter.ToR1C1("$A$1", 1, 1));
+
+        // On a 64-bit runtime, the context is 72 bytes and the string "R1C1" is 32.
+        Assert.True(bytesPerConversion <= 104, $"A conversion allocated {bytesPerConversion} bytes.");
+    }
+
+    [Fact]
     public void Parsing_a_reference_allocates_nothing()
     {
         var bytesPerParse = MeasureBytesPerCall(static () => ReferenceParser.TryParseA1("B2:$D7", out _));
