@@ -3,9 +3,7 @@
 > **Fork notice**
 >
 > This repository is a fork of [ClosedXML.Parser](https://github.com/ClosedXML/ClosedXML.Parser), Copyright (c) 2023, Jan Havlíček.
->
 > The purpose of this fork is to bundle fixes and changes required by the [XLibur](https://github.com/XLibur/XLibur) library. It is published as the `XLibur.ClosedXML.Parser` NuGet package.
->
 
 ClosedParser parses Excel formulas, in the form stored in OOXML workbooks, into an abstract syntax tree (AST) suitable for evaluation and transformation.
 
