@@ -24,6 +24,13 @@ or Fixed.
 
 ### Formula parsers
 
+#### Added
+
+- `IAstFactory.FunctionSpan` receives the arguments of a function as a span, for a factory that doesn't keep them.
+  The parser calls it for a function without a sheet or a book prefix. It has a default implementation that calls
+  `Function` with an array, so a factory that doesn't implement it works as before. For a factory that
+  implements it, the parser allocates no argument array for such a call.
+
 #### Changed
 
 - Reading a sheet prefix such as `Sheet1!` trims whitespace only when the prefix doesn't end at its `!`, which
