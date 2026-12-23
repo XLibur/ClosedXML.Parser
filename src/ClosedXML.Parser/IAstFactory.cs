@@ -191,6 +191,19 @@ public interface IAstFactory<TScalarValue, TNode, in TContext>
     TNode Function(TContext context, SymbolRange range, ReadOnlySpan<char> functionName, IReadOnlyList<TNode> arguments);
 
     /// <summary>
+    /// Create a node for a function, from arguments the factory can't keep. The parser calls this method for a
+    /// function without a sheet or a book prefix. By default, it copies the arguments to an array and calls
+    /// <see cref="Function(TContext, SymbolRange, ReadOnlySpan{char}, IReadOnlyList{TNode})"/>. A factory
+    /// that doesn't keep the arguments can implement it to avoid the array.
+    /// </summary>
+    /// <param name="context">User supplied context for parsing a tree that is an argument of a parsing method.</param>
+    /// <param name="range">Range in a formula that contains the function including arguments.</param>
+    /// <param name="functionName">Name of a function.</param>
+    /// <param name="arguments">Nodes of argument values. The parser reuses the memory once the call returns.</param>
+    TNode FunctionSpan(TContext context, SymbolRange range, ReadOnlySpan<char> functionName, ReadOnlySpan<TNode> arguments)
+        => Function(context, range, functionName, (IReadOnlyList<TNode>)arguments.ToArray());
+
+    /// <summary>
     /// Create a node for a function on a sheet. Might happen for VBA.
     /// </summary>
     /// <param name="context">User supplied context for parsing a tree that is an argument of a parsing method.</param>

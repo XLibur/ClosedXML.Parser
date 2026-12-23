@@ -44,6 +44,37 @@ public class ParserReuseTests
     }
 
     [Fact]
+    public void Parsing_a_function_allocates_nothing_when_the_factory_takes_the_arguments_as_a_span()
+    {
+        var bytesPerParse = MeasureBytesPerCall(static () =>
+            FormulaParser<object, object, object?>.CellFormulaA1("SUM(D1:H1,MAX(A1,B1))", null, SpanFactory.Instance));
+
+        Assert.Equal(0, bytesPerParse);
+    }
+
+    [Theory]
+    [InlineData("SUM()", "SUM()")]
+    [InlineData("SUM(1)", "SUM(1)")]
+    [InlineData("SUM(1,MAX(2,MIN(3,4)),5)", "SUM(1;MAX(2;MIN(3;4));5)")]
+    public void Factory_receives_the_arguments_of_each_call_in_a_span(string formula, string expected)
+    {
+        var node = FormulaParser<object, object, object?>.CellFormulaA1(formula, null, new WritingFactory());
+
+        Assert.Equal(expected, node);
+    }
+
+    /// <summary>
+    /// The span the factory reads is the buffer of the parser, so a nested parse must not write to it.
+    /// </summary>
+    [Fact]
+    public void Span_of_arguments_survives_a_parse_of_another_formula()
+    {
+        var node = FormulaParser<object, object, object?>.CellFormulaA1("SUM(1,MAX(2,3),4)", null, new WritingFactory { ParseInner = true });
+
+        Assert.Equal("SUM(1;MAX(2;3);4)", node);
+    }
+
+    [Fact]
     public void Factory_receives_arguments_in_an_array_of_their_count()
     {
         var factory = new RecordingFactory();
@@ -168,6 +199,28 @@ public class ParserReuseTests
         }
 
         return fewest;
+    }
+
+    private sealed class SpanFactory : NoOpFactory, IAstFactory<object, object, object?>
+    {
+        public new static readonly SpanFactory Instance = new();
+
+        public object FunctionSpan(object? context, SymbolRange range, ReadOnlySpan<char> functionName, ReadOnlySpan<object> arguments) => Node;
+    }
+
+    private sealed class WritingFactory : NoOpFactory, IAstFactory<object, object, object?>
+    {
+        public bool ParseInner { get; init; }
+
+        public override object NumberNode(object? context, SymbolRange range, double value) => value;
+
+        public object FunctionSpan(object? context, SymbolRange range, ReadOnlySpan<char> functionName, ReadOnlySpan<object> arguments)
+        {
+            if (ParseInner)
+                FormulaParser<object, object, object?>.CellFormulaA1("SUM(7,8,9,10,11)", null, new WritingFactory());
+
+            return $"{functionName}({string.Join(';', arguments.ToArray())})";
+        }
     }
 
     private sealed record Call(string Name, IReadOnlyList<object> Args);

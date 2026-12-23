@@ -252,15 +252,26 @@ public partial class FormulaModifier
 
         public TransformedSymbol Function(ModContext ctx, SymbolRange range, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
         {
+            return FunctionSpan(ctx, range, functionName, arguments.ToArray());
+        }
+
+        public TransformedSymbol FunctionSpan(ModContext ctx, SymbolRange range, ReadOnlySpan<char> functionName, ReadOnlySpan<TransformedSymbol> arguments)
+        {
             var modifiedFunction = ctx.Modifier.ModifyFunction(ctx, functionName);
             if (!modifiedFunction.SequenceEqual(functionName))
             {
                 var replacement = ctx.BeginReplacement();
                 replacement.Text.Append(modifiedFunction);
-                return ReplaceCallee(ctx, range, arguments, replacement);
+                return ReplaceCallee(ctx, range, arguments.IsEmpty ? range.End : arguments[0].OriginalRange.Start, replacement);
             }
 
-            return Combine(range, AllOriginal(arguments));
+            foreach (var argument in arguments)
+            {
+                if (!argument.IsOriginal)
+                    return TransformedSymbol.Changed(range);
+            }
+
+            return TransformedSymbol.CopyOriginal(range);
         }
 
         public TransformedSymbol Function(ModContext ctx, SymbolRange range, string sheetName, ReadOnlySpan<char> functionName, IReadOnlyList<TransformedSymbol> arguments)
@@ -429,7 +440,11 @@ public partial class FormulaModifier
         /// </summary>
         private static TransformedSymbol ReplaceCallee(ModContext ctx, SymbolRange range, IReadOnlyList<TransformedSymbol> arguments, ModContext.Replacement replacement)
         {
-            var argumentsStart = arguments.Count == 0 ? range.End : arguments[0].OriginalRange.Start;
+            return ReplaceCallee(ctx, range, arguments.Count == 0 ? range.End : arguments[0].OriginalRange.Start, replacement);
+        }
+
+        private static TransformedSymbol ReplaceCallee(ModContext ctx, SymbolRange range, int argumentsStart, ModContext.Replacement replacement)
+        {
             var formula = ctx.Formula;
             var braceIdx = argumentsStart - 1;
             while (formula[braceIdx] != '(')

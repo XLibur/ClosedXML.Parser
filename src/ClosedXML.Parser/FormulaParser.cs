@@ -1191,15 +1191,24 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
     private IReadOnlyList<TNode> ArgumentList()
     {
+        // The arguments of this call go above those of the calls it is nested in.
+        var first = _args.Count;
+        ReadArguments();
+        return TakeArguments(first);
+    }
+
+    /// <summary>
+    /// Read the arguments of a call and its closing brace, and put the arguments on top of the buffer.
+    /// </summary>
+    private void ReadArguments()
+    {
         // A special case, there are no arguments
         if (_la == Token.CLOSE_BRACE)
         {
             Consume();
-            return Array.Empty<TNode>();
+            return;
         }
 
-        // The arguments of this call go above those of the calls it is nested in.
-        var first = _args.Count;
         while (true)
         {
             // At the start of the loop, previous argument
@@ -1220,7 +1229,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 var start = _tokenSource.StartIndex;
                 Consume();
                 _args.Add(_factory.BlankNode(_context, new SymbolRange(start, start)));
-                return TakeArguments(first);
+                return;
             }
             else
             {
@@ -1232,7 +1241,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 if (_la == Token.CLOSE_BRACE)
                 {
                     Consume();
-                    return TakeArguments(first);
+                    return;
                 }
 
                 // Each argument must be followed by a comma.
@@ -1248,8 +1257,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <param name="first">Where the arguments of the call start in the buffer.</param>
     private TNode[] TakeArguments(int first)
     {
-        var args = new TNode[_args.Count - first];
-        _args.CopyTo(first, args, 0, args.Length);
+        var args = CollectionsMarshal.AsSpan(_args).Slice(first).ToArray();
         _args.RemoveRange(first, args.Length);
         return args;
     }
@@ -1426,9 +1434,15 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         var start = _tokenSource.StartIndex;
         var functionName = TokenParser.ParseFunctionName(_input.AsSpan(), _tokenSource);
         Consume();
-        var args = ArgumentList();
+        var first = _args.Count;
+        ReadArguments();
         var range = new SymbolRange(start, _tokenSource.StartIndex);
-        return _factory.Function(_context, range, functionName, args);
+
+        // A factory that parses another formula gets another parser, so nothing adds to the buffer
+        // while the factory reads the span.
+        var node = _factory.FunctionSpan(_context, range, functionName, CollectionsMarshal.AsSpan(_args).Slice(first));
+        _args.RemoveRange(first, _args.Count - first);
+        return node;
     }
 
     /// <summary>
