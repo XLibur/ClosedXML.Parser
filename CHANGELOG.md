@@ -28,6 +28,8 @@ or Fixed.
 
 - Reading a sheet prefix such as `Sheet1!` trims whitespace only when the prefix doesn't end at its `!`, which
   saves about 1 ns of the about 20 ns the read takes.
+- A number written with up to 15 digits and nothing else, such as `100`, is read without `double.Parse`. A parse of
+  a formula from the data sets is about 4% faster.
 
 ## v5.3.0 - 2026-12-16
 

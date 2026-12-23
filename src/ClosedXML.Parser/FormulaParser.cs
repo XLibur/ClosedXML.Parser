@@ -1366,12 +1366,41 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         }
     }
 
+    /// <summary>
+    /// The most digits an integer can have and always be exact as a <see cref="double"/>.
+    /// </summary>
+    private const int MaxExactDigits = 15;
+
     private static double ParseNumber(ReadOnlySpan<char> number)
     {
+        if (TryParseInteger(number, out var integer))
+            return integer;
+
         return double.Parse(
             number,
             NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
             CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Read a number written with digits only, as most numbers in formulas are. It is several times
+    /// faster than <see cref="double.Parse(ReadOnlySpan{char}, NumberStyles, IFormatProvider)"/>.
+    /// </summary>
+    private static bool TryParseInteger(ReadOnlySpan<char> number, out long integer)
+    {
+        integer = 0;
+        if (number.Length > MaxExactDigits)
+            return false;
+
+        foreach (var c in number)
+        {
+            if (!char.IsAsciiDigit(c))
+                return false;
+
+            integer = integer * 10 + (c - '0');
+        }
+
+        return true;
     }
 
     private bool ConvertLogical()

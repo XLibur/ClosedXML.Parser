@@ -17,7 +17,7 @@ internal class NoOpFactory : IAstFactory<object, object, object?>
 
     public object LogicalValue(object? context, SymbolRange range, bool value) => Node;
 
-    public object NumberValue(object? context, SymbolRange range, double value) => Node;
+    public virtual object NumberValue(object? context, SymbolRange range, double value) => Node;
 
     public object TextValue(object? context, SymbolRange range, string text) => Node;
 
