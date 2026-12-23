@@ -33,6 +33,8 @@ or Fixed.
 
 #### Changed
 
+- A process that reads formulas in one reference style builds the lexer table of that style only. The first parse
+  allocates about 305 KB where it allocated about 629 KB.
 - Reading a sheet prefix such as `Sheet1!` trims whitespace only when the prefix doesn't end at its `!`, which
   saves about 1 ns of the about 20 ns the read takes.
 - A number written with up to 15 digits and nothing else, such as `100`, is read without `double.Parse`. A parse of
