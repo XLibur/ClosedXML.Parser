@@ -11,9 +11,9 @@ internal sealed class LexerDfa
 {
     private const int AsciiCount = 128;
 
-    internal static readonly LexerDfa A1 = new(RolexA1Dfa.DfaTable);
+    internal static LexerDfa A1 => A1Holder.Dfa;
 
-    internal static readonly LexerDfa R1C1 = new(RolexR1C1Dfa.DfaTable);
+    internal static LexerDfa R1C1 => R1C1Holder.Dfa;
 
     /// <summary>
     /// The table in the flat layout Rolex emits. A state starts at an offset and holds its accept
@@ -127,6 +127,19 @@ internal sealed class LexerDfa
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Each table is in a class of its own, so a process that reads only A1 formulas doesn't build the R1C1 table.
+    /// </summary>
+    private static class A1Holder
+    {
+        internal static readonly LexerDfa Dfa = new(RolexA1Dfa.DfaTable);
+    }
+
+    private static class R1C1Holder
+    {
+        internal static readonly LexerDfa Dfa = new(RolexR1C1Dfa.DfaTable);
     }
 
     private static int[] ReadStateOffsets(int[] table)
