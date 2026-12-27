@@ -3,10 +3,10 @@ using XLibur.Parser.Rolex;
 namespace XLibur.Parser.Tests.Lexers;
 
 /// <summary>
-/// <c>LexerDfa</c> stops reading a transition's ranges at the first one whose lower bound
-/// is above the character, so it is only right while Rolex emits the ranges sorted. Nothing else would say
-/// so if a later Rolex build did not, and the short-input sweep would miss it for a rarely used character.
-/// These walk the whole of both tables and check the layout that the lexer relies on.
+/// <c>LexerDfa</c> reads the table Rolex emits into a form of its own, so it is only right while the ranges of
+/// a state don't overlap and each transition leads to a state. Nothing else would say so if a later Rolex build
+/// broke that, and the short-input sweep would miss it for a rarely used character. These walk the whole of both
+/// tables and check the layout that the lexer relies on, and that the lexer reads it right.
 /// </summary>
 public class RolexTableLayoutTests
 {
@@ -62,6 +62,36 @@ public class RolexTableLayoutTests
         foreach (var transition in state.Transitions)
             Assert.True(starts.Contains(transition.Destination),
                 $"state {state.Offset} leads to {transition.Destination}, which is not the start of a state");
+    }
+
+    [Theory]
+    [MemberData(nameof(Tables))]
+    public void Lexer_goes_where_the_table_says_for_every_kind_of_codepoint(string style, int[] table)
+    {
+        _ = style;
+        var states = ReadStates(table);
+        var dfa = new LexerDfa(table);
+
+        // The answer of a state can change only at the edge of a range, so the codepoints on both sides of
+        // each edge stand for all of them.
+        var ranges = states.SelectMany(s => s.Transitions).SelectMany(t => t.Ranges);
+        var codepoints = ranges
+            .SelectMany(r => new[] { r.Min - 1, r.Min, r.Max, r.Max + 1 })
+            .Concat([0, 0x7F, 0x80, 0xFFFF, 0x10000, 0x10FFFF])
+            .Where(c => c is >= 0 and <= 0x10FFFF)
+            .Distinct()
+            .ToArray();
+        var stateNumbers = states.Select((s, number) => (s.Offset, number)).ToDictionary(s => s.Offset, s => s.number);
+
+        for (var number = 0; number < states.Count; number++)
+        {
+            foreach (var codepoint in codepoints)
+            {
+                var transition = states[number].Transitions.SingleOrDefault(t => t.Ranges.Any(r => r.Min <= codepoint && codepoint <= r.Max));
+                var expected = transition is null ? -1 : stateNumbers[transition.Destination];
+                Assert.True(expected == dfa.Next(number, codepoint), $"state {number}, codepoint U+{codepoint:X4}");
+            }
+        }
     }
 
     private sealed record Transition(int Destination, List<(int Min, int Max)> Ranges);

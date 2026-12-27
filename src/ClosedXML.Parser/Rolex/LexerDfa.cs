@@ -2,10 +2,9 @@
 
 /// <summary>
 /// A lexer DFA in a form fast to step through. The table Rolex emits finds a transition by searching
-/// the ranges of a state one by one, and the start state alone has 78 of them. Formulas are nearly all
-/// ASCII, so an ASCII char steps through a dense table instead: a char maps to its class, the chars
-/// every state treats alike, and a state and a class to the next state. Any other codepoint searches
-/// the ranges as before.
+/// the ranges of a state one by one, and the start state alone has 78 of them. The DFA steps through a
+/// dense table instead: a codepoint maps to its class, the codepoints every state treats alike, and a
+/// state and a class to the next state.
 /// </summary>
 internal sealed class LexerDfa
 {
@@ -15,69 +14,65 @@ internal sealed class LexerDfa
 
     internal static LexerDfa R1C1 => R1C1Holder.Dfa;
 
-    /// <summary>
-    /// The table in the flat layout Rolex emits. A state starts at an offset and holds its accept
-    /// symbol (-1 for none), its transition count, then each transition as a destination offset, a
-    /// range count and that many (min, max) pairs, sorted by min. The start state is at offset 0.
-    /// </summary>
-    private readonly int[] _table;
-
-    /// <summary>
-    /// The offset of each state in <see cref="_table"/>, by state number. States are numbered in the
-    /// order they lie in the table, so the offsets are sorted.
-    /// </summary>
-    private readonly int[] _offsets;
-
     private readonly int[] _accepts;
 
     private readonly byte[] _asciiClass = new byte[AsciiCount];
 
+    /// <summary>
+    /// The first codepoint of each run of non-ASCII codepoints that every state treats alike, sorted. A
+    /// run ends where the next one starts. The grammar tells few non-ASCII codepoints apart, so there
+    /// is only a handful of runs.
+    /// </summary>
+    private readonly int[] _runStarts;
+
+    /// <summary>
+    /// The class of each run in <see cref="_runStarts"/>.
+    /// </summary>
+    private readonly byte[] _runClass;
+
     private readonly int _classCount;
 
     /// <summary>
-    /// The state number a state and an ASCII class lead to, at <c>state * _classCount + class</c>,
-    /// or -1 when no transition takes the class.
+    /// The state number a state and a class lead to, at <c>state * _classCount + class</c>, or -1 when
+    /// no transition takes the class.
     /// </summary>
-    private readonly short[] _asciiNext;
+    private readonly short[] _next;
 
+    /// <param name="table">
+    /// The table in the flat layout Rolex emits. A state starts at an offset and holds its accept
+    /// symbol (-1 for none), its transition count, then each transition as a destination offset, a
+    /// range count and that many (min, max) pairs, sorted by min. The start state is at offset 0.
+    /// </param>
     internal LexerDfa(int[] table)
     {
-        _table = table;
-        _offsets = ReadStateOffsets(table);
-        _accepts = new int[_offsets.Length];
-        for (var state = 0; state < _offsets.Length; state++)
-            _accepts[state] = table[_offsets[state]];
+        // States are numbered in the order they lie in the table, so the offsets are sorted.
+        var offsets = ReadStateOffsets(table);
+        _accepts = new int[offsets.Length];
+        for (var state = 0; state < offsets.Length; state++)
+            _accepts[state] = table[offsets[state]];
 
-        var columns = new short[AsciiCount][];
-        for (var c = 0; c < AsciiCount; c++)
-        {
-            var column = new short[_offsets.Length];
-            for (var state = 0; state < _offsets.Length; state++)
-                column[state] = (short)SearchTransition(state, c);
-
-            columns[c] = column;
-        }
-
+        _runStarts = ReadRunStarts(table, offsets);
+        _runClass = new byte[_runStarts.Length];
+        var columns = ReadColumns(table, offsets);
         var classColumns = new List<short[]>();
-        for (var c = 0; c < AsciiCount; c++)
+        for (var i = 0; i < columns.Length; i++)
         {
-            var classId = classColumns.FindIndex(column => column.AsSpan().SequenceEqual(columns[c]));
+            var column = columns[i];
+            var classId = classColumns.FindIndex(other => other.AsSpan().SequenceEqual(column));
             if (classId < 0)
             {
                 classId = classColumns.Count;
-                classColumns.Add(columns[c]);
+                classColumns.Add(column);
             }
 
-            _asciiClass[c] = checked((byte)classId);
+            if (i < AsciiCount)
+                _asciiClass[i] = checked((byte)classId);
+            else
+                _runClass[i - AsciiCount] = checked((byte)classId);
         }
 
         _classCount = classColumns.Count;
-        _asciiNext = new short[_offsets.Length * _classCount];
-        for (var state = 0; state < _offsets.Length; state++)
-        {
-            for (var classId = 0; classId < _classCount; classId++)
-                _asciiNext[state * _classCount + classId] = classColumns[classId][state];
-        }
+        _next = JoinColumns(classColumns, offsets.Length);
     }
 
     internal const int StartState = 0;
@@ -93,40 +88,93 @@ internal sealed class LexerDfa
     /// </summary>
     internal int Next(int state, int codepoint)
     {
-        if ((uint)codepoint < AsciiCount)
-            return _asciiNext[state * _classCount + _asciiClass[codepoint]];
-
-        return SearchTransition(state, codepoint);
+        var classId = (uint)codepoint < AsciiCount ? _asciiClass[codepoint] : _runClass[RunOf(codepoint)];
+        return _next[state * _classCount + classId];
     }
 
-    private int SearchTransition(int state, int codepoint)
+    private int RunOf(int codepoint)
     {
-        var table = _table;
-        var offset = _offsets[state];
-        var transitionCount = table[offset + 1];
-        var pos = offset + 2;
-        for (var t = 0; t < transitionCount; ++t)
+        var run = _runStarts.Length - 1;
+        while (codepoint < _runStarts[run])
+            run--;
+
+        return run;
+    }
+
+    /// <summary>
+    /// The state each state goes to, or -1: a column for each ASCII char, then one for each run.
+    /// </summary>
+    private short[][] ReadColumns(int[] table, int[] offsets)
+    {
+        var columns = new short[AsciiCount + _runStarts.Length][];
+        for (var i = 0; i < columns.Length; i++)
         {
-            var destination = table[pos];
-            var rangeCount = table[pos + 1];
-            pos += 2;
-            for (var r = 0; r < rangeCount; ++r)
+            columns[i] = new short[offsets.Length];
+            columns[i].AsSpan().Fill(-1);
+        }
+
+        for (var state = 0; state < offsets.Length; state++)
+        {
+            var pos = offsets[state] + 2;
+            for (var t = 0; t < table[offsets[state] + 1]; t++)
             {
-                // Ranges of a transition are sorted, so a char below this one is below the rest.
-                if (codepoint < table[pos])
+                var next = (short)Array.BinarySearch(offsets, table[pos]);
+                var rangesEnd = pos + 2 + table[pos + 1] * 2;
+                for (pos += 2; pos < rangesEnd; pos += 2)
                 {
-                    pos += (rangeCount - r) * 2;
-                    break;
+                    var last = ColumnOf(table[pos + 1]);
+                    for (var i = ColumnOf(table[pos]); i <= last; i++)
+                        columns[i][state] = next;
                 }
-
-                if (codepoint <= table[pos + 1])
-                    return Array.BinarySearch(_offsets, destination);
-
-                pos += 2;
             }
         }
 
-        return -1;
+        return columns;
+
+        int ColumnOf(int codepoint) => codepoint < AsciiCount ? codepoint : AsciiCount + RunOf(codepoint);
+    }
+
+    private static short[] JoinColumns(List<short[]> columns, int stateCount)
+    {
+        var rows = new short[stateCount * columns.Count];
+        for (var classId = 0; classId < columns.Count; classId++)
+        {
+            var column = columns[classId];
+            for (var state = 0; state < column.Length; state++)
+                rows[state * columns.Count + classId] = column[state];
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// A run can only start where a range of some transition starts, or right after one ends.
+    /// </summary>
+    private static int[] ReadRunStarts(int[] table, int[] offsets)
+    {
+        var starts = new List<int> { AsciiCount };
+        foreach (var offset in offsets)
+        {
+            var pos = offset + 2;
+            for (var t = 0; t < table[offset + 1]; t++)
+            {
+                var rangesEnd = pos + 2 + table[pos + 1] * 2;
+                for (pos += 2; pos < rangesEnd; pos += 2)
+                {
+                    AddStart(table[pos]);
+                    AddStart(table[pos + 1] + 1);
+                }
+            }
+        }
+
+        starts.Sort();
+        return starts.ToArray();
+
+        void AddStart(int codepoint)
+        {
+            if (codepoint > AsciiCount && !starts.Contains(codepoint))
+                starts.Add(codepoint);
+        }
     }
 
     /// <summary>
