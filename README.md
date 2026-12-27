@@ -1,10 +1,5 @@
 # XLibur.ClosedXML.Parser
 
-> **Fork notice**
->
-> This repository is a fork of [ClosedXML.Parser](https://github.com/ClosedXML/ClosedXML.Parser), Copyright (c) 2023, Jan Havlíček.
-> The purpose of this fork is to bundle fixes and changes required by the [XLibur](https://github.com/XLibur/XLibur) library. It is published as the `XLibur.ClosedXML.Parser` NuGet package.
-
 ClosedParser parses Excel formulas, in the form stored in OOXML workbooks, into an abstract syntax tree (AST) suitable for evaluation and transformation.
 
 The official source for Excel formula grammar is [MS-XLSX](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2c5dee00-eff2-4b22-92b6-0738acd4475e), section 2.2.2, **Formulas**.
@@ -387,6 +382,12 @@ The `rolex-tables` CI job performs this check. If a Rolex grammar is changed wit
 
 See `tools/rolex/README.md` for details about how the vendored Rolex build was produced.
 
+> **Fork notice**
+>
+> This repository is a fork of [ClosedXML.Parser](https://github.com/ClosedXML/ClosedXML.Parser), Copyright (c) 2023, Jan Havlíček.
+> The purpose of this fork is to bundle fixes and changes required by the [XLibur](https://github.com/XLibur/XLibur) library. It is published as the `XLibur.ClosedXML.Parser` NuGet package.
+
+
 # Resources
 
 * [MS-XLSX formula specification](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2c5dee00-eff2-4b22-92b6-0738acd4475e)
@@ -397,3 +398,5 @@ See `tools/rolex/README.md` for details about how the vendored Rolex build was p
 * [XLParser tokens](https://github.com/spreadsheetlab/XLParser/blob/master/doc/tokens.pdf)
 * [Rolex](https://github.com/codewitch-honey-crisis/Rolex)
 * [Getting Started With ANTLR in C#](https://tomassetti.me/getting-started-with-antlr-in-csharp/)
+
+
