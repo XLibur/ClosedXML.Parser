@@ -30,6 +30,10 @@ public class FormulaShapeBenchmarks
         new("RefOperators", "SUM((A1:B5 B2:C7,D1:D3))"),
         // The item of a DDE reference carries its apostrophes doubled, like a sheet name.
         new("DdeItem", "Sdemo123|tik!'id1?req?O''BRIEN_STK_SMART_USD'"),
+        // The same formula with names in ASCII, Cyrillic and Japanese. The data sets have next to no non-ASCII text.
+        new("AsciiNames", "SUM('Prodazhi 1'!A1:B2)+Spisok!C3&\"Itogo\""),
+        new("CyrillicNames", "SUM('Продажи 1'!A1:B2)+Список!C3&\"Итого\""),
+        new("JapaneseNames", "SUM('売上高 1'!A1:B2)+一覧表示!C3&\"合計値\""),
         // A formula of the Enron data set.
         new("Long", "SUM(IF((DelPoint= \"4C\")*IF((DType = \"firm\")+(DType = \"econ\")>0,1,0)*(OFFSET(DelPoint,0,B3+2)<0),OFFSET(DelPoint,0,B3+2),0))"),
     ];
