@@ -23,6 +23,14 @@ or Fixed.
 
 ## Unreleased
 
+### Formula parsers
+
+#### Changed
+
+- A formula with non-ASCII text, such as a Cyrillic or a Japanese sheet name, is lexed about as fast as an ASCII one.
+  The lexer looked up each non-ASCII character by a search through the ranges of a state, and now finds it in the
+  same table as an ASCII character. A parse of such a formula takes about half the time it took.
+
 ### Sheet names and quoting
 
 #### Changed
