@@ -44,6 +44,20 @@ The supplied context is passed to each applicable method on the AST factory.
 
 A formula that does not satisfy the grammar throws a `ParsingException`.
 
+To check formulas that can be wrong, such as the text a user types, use the `Try` methods. They report the same message
+and position as a result, without an exception:
+
+```csharp
+if (!FormulaParser<TScalarValue, TNode, TContext>
+        .TryCellFormulaA1("SUM(A1, 2", context, factory, out var node, out var error))
+{
+    Console.WriteLine($"{error.Position}: {error.Message}");
+}
+```
+
+`TryCellFormulaR1C1` does this for the R1C1 notation. `FormulaConverter` has `TryToR1C1`, `TryToA1`, `TryModifyA1` and
+`TryModifyR1C1`.
+
 ## Visualizer
 
 An interactive AST visualizer is available at:
@@ -377,6 +391,18 @@ To verify generated files without modifying them:
 ```shell
 tools/rolex/generate-dfa-tables.sh --check
 ```
+
+### Build the lexer tables
+
+The library doesn't ship the tables Rolex generates. It ships `LexerTables.cs`, which holds the same tables in the
+form the lexer steps through. `LexerTablesTests` builds that file again and compares it with the committed one:
+
+```shell
+dotnet test src/ClosedXML.Parser.Tests -f net10.0 --filter LexerTablesTests
+```
+
+If the tables changed, the test fails and names the file it wrote. Copy that file over
+`src/ClosedXML.Parser/Rolex/LexerTables.cs`.
 
 The `rolex-tables` CI job performs this check. If a Rolex grammar is changed without regenerating and committing its corresponding DFA table, the build will fail.
 

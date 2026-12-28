@@ -204,7 +204,7 @@ internal static class TokenParser
     /// <summary>
     /// Read a <see cref="Token.INTRA_TABLE_REFERENCE"/> token, e.g. <c>[[#Data],[First]:[Last]]</c>.
     /// </summary>
-    internal static void ParseIntraTableReference(ReadOnlySpan<char> formula, Token token, out StructuredReferenceArea area, out string? firstColumn, out string? lastColumn)
+    internal static bool TryParseIntraTableReference(ReadOnlySpan<char> formula, Token token, out StructuredReferenceArea area, out string? firstColumn, out string? lastColumn)
     {
         Debug.Assert(token.SymbolId == Token.INTRA_TABLE_REFERENCE);
         var input = Text(formula, token);
@@ -217,7 +217,7 @@ internal static class TokenParser
             area = GetArea(input, i);
             firstColumn = null;
             lastColumn = null;
-            return;
+            return true;
         }
 
         if (input[i] != '[' && input[i] != ' ')
@@ -230,7 +230,7 @@ internal static class TokenParser
                 // Pattern is '[]', i.e. whole table.
                 firstColumn = null;
                 lastColumn = null;
-                return;
+                return true;
             }
 
             // Read simple column
@@ -260,7 +260,7 @@ internal static class TokenParser
                 lastColumn = null;
             }
 
-            return;
+            return true;
         }
 
         // Pattern is SPACED_LBRACKET INNER_REFERENCE SPACED_RBRACKET
@@ -269,17 +269,19 @@ internal static class TokenParser
         i = SkipWhitespaces(input, i);
         area = StructuredReferenceArea.None;
 
-        RequireItem(input, i, token);
+        firstColumn = null;
+        lastColumn = null;
+        if (!HasItem(input, i))
+            return false;
 
         // KEYWORD_LIST can contain at most two item specifiers, so the reader runs at most twice.
         for (var keyword = 0; keyword < 2; keyword++)
         {
-            if (ReadKeywordItem(input, token, ref i, ref area))
-            {
-                firstColumn = null;
-                lastColumn = null;
-                return;
-            }
+            if (ReadKeywordItem(input, ref i, ref area))
+                return true;
+
+            if (!HasItem(input, i))
+                return false;
         }
 
         // After keyword list, we get either a COLUMN or a COLUMN:COLUMN
@@ -288,6 +290,8 @@ internal static class TokenParser
             GetStructuredName(input, i + 1, out lastColumn, stopAtRange: false); // One separator, so the rest is the name.
         else
             lastColumn = null;
+
+        return true;
     }
 
     /// <summary>
@@ -588,7 +592,7 @@ internal static class TokenParser
     /// '[[#Headers],[#Data]]' for two. <c>false</c> when the item is not a keyword at all, or when
     /// a comma follows the keyword and another item starts after it.
     /// </returns>
-    private static bool ReadKeywordItem(ReadOnlySpan<char> input, Token token, ref int i, ref StructuredReferenceArea area)
+    private static bool ReadKeywordItem(ReadOnlySpan<char> input, ref int i, ref StructuredReferenceArea area)
     {
         if (!IsKeywordStart(input, i))
             return false;
@@ -601,7 +605,6 @@ internal static class TokenParser
             return true;
 
         i = SkipComma(input, i);
-        RequireItem(input, i, token);
         return false;
     }
 
@@ -626,7 +629,7 @@ internal static class TokenParser
     /// named <c>#</c> — but its second character is a <c>#</c> as well, so the keyword reader took
     /// it for <c>[#…]</c>, found no keyword to match, and raised a
     /// <see cref="NotSupportedException"/> from a default arm whose comment says the tokenizer has
-    /// ruled the case out. Both callers have passed <see cref="RequireItem"/>, so the character
+    /// ruled the case out. Both callers have passed <see cref="HasItem"/>, so the character
     /// after <paramref name="i"/> is there to read.
     /// </remarks>
     private static bool IsKeywordStart(ReadOnlySpan<char> input, int i)
@@ -652,10 +655,9 @@ internal static class TokenParser
     /// at it and a token ending anywhere but on its closing bracket is malformed however it got here.
     /// </para>
     /// </remarks>
-    private static void RequireItem(ReadOnlySpan<char> input, int i, Token token)
+    private static bool HasItem(ReadOnlySpan<char> input, int i)
     {
-        if (i + 1 >= input.Length || input[i] == ']')
-            throw new ParsingException($"A structured reference at position {token.StartIndex} has an item with no column or keyword in it.", token.StartIndex);
+        return i + 1 < input.Length && input[i] != ']';
     }
 
     private static int SkipComma(ReadOnlySpan<char> input, int i)

@@ -27,6 +27,10 @@ or Fixed.
 
 #### Added
 
+- `FormulaParser.TryCellFormulaA1` and `TryCellFormulaR1C1` parse a formula that can be wrong, and
+  `FormulaConverter.TryToR1C1`, `TryToA1`, `TryModifyA1` and `TryModifyR1C1` convert or modify one. A refused formula
+  is a result, a `ParsingError` with the message and the position of the `ParsingException`, and no exception is thrown.
+  ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 - `ReferenceArea.HasTwoCorners` says whether a reference was written with two corners. It tells `A1:A1` from `A1`, which
   have the same cells and are still equal. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
@@ -35,6 +39,9 @@ or Fixed.
 - A formula with non-ASCII text, such as a Cyrillic or a Japanese sheet name, is lexed about as fast as an ASCII one.
   The lexer looked up each non-ASCII character by a search through the ranges of a state, and now finds it in the
   same table as an ASCII character. A parse of such a formula takes about half the time it took.
+- The first parse in each reference style allocates about 90 KB, where it allocated about 320 KB, and is several
+  milliseconds faster. The lexer table is stored finished in the assembly, where it was built from the table Rolex
+  generates. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 ### Sheet names and quoting
 
