@@ -378,6 +378,18 @@ To verify generated files without modifying them:
 tools/rolex/generate-dfa-tables.sh --check
 ```
 
+### Build the lexer tables
+
+The library doesn't ship the tables Rolex generates. It ships `LexerTables.cs`, which holds the same tables in the
+form the lexer steps through. `LexerTablesTests` builds that file again and compares it with the committed one:
+
+```shell
+dotnet test src/ClosedXML.Parser.Tests -f net10.0 --filter LexerTablesTests
+```
+
+If the tables changed, the test fails and names the file it wrote. Copy that file over
+`src/ClosedXML.Parser/Rolex/LexerTables.cs`.
+
 The `rolex-tables` CI job performs this check. If a Rolex grammar is changed without regenerating and committing its corresponding DFA table, the build will fail.
 
 See `tools/rolex/README.md` for details about how the vendored Rolex build was produced.

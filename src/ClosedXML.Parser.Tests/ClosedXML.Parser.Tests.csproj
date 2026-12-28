@@ -52,6 +52,19 @@
     </None>
   </ItemGroup>
 
+  <!--
+    LexerTables.cs is built from the tables Rolex generates. Compiling those here and copying it next to the
+    tests lets a test build it again and assert that it matches the committed one.
+  -->
+  <ItemGroup>
+    <Compile Include="..\ClosedXML.Parser\Rolex\RolexA1Dfa.cs" Link="Lexers\Rolex\RolexA1Dfa.cs" />
+    <Compile Include="..\ClosedXML.Parser\Rolex\RolexR1C1Dfa.cs" Link="Lexers\Rolex\RolexR1C1Dfa.cs" />
+    <Compile Include="..\ClosedXML.Parser\Rolex\TableTokenizer.cs" Link="Lexers\Rolex\TableTokenizer.cs" />
+    <None Include="..\ClosedXML.Parser\Rolex\LexerTables.cs" Link="Lexers\LexerTables.cs">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <ItemGroup>
     <None Update="**/*.csv;**/*.sha256">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
