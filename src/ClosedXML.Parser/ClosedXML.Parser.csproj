@@ -89,6 +89,15 @@
     <PackageReference Include="MinVer" Version="6.0.0" PrivateAssets="All" />
   </ItemGroup>
 
+  <!--
+    The tables Rolex generates are the source LexerTables.cs is built from. Only the tests need them, so
+    they are compiled there and don't ship.
+  -->
+  <ItemGroup>
+    <Compile Remove="Rolex\RolexA1Dfa.cs;Rolex\RolexR1C1Dfa.cs;Rolex\TableTokenizer.cs" />
+    <None Include="Rolex\RolexA1Dfa.cs;Rolex\RolexR1C1Dfa.cs;Rolex\TableTokenizer.cs" />
+  </ItemGroup>
+
   <!-- Lexer isn't CLS compliant thus neither should be the assembly.  -->
   <ItemGroup>
     <AssemblyAttribute Include="CLSCompliantAttribute">

@@ -3,7 +3,7 @@ using XLibur.Parser.Rolex;
 namespace XLibur.Parser.Tests.Lexers;
 
 /// <summary>
-/// <c>LexerDfa</c> reads the table Rolex emits into a form of its own, so it is only right while the ranges of
+/// <c>LexerTables</c> holds the tables Rolex emits in a form of its own, so it is only right while the ranges of
 /// a state don't overlap and each transition leads to a state. Nothing else would say so if a later Rolex build
 /// broke that, and the short-input sweep would miss it for a rarely used character. These walk the whole of both
 /// tables and check the layout that the lexer relies on, and that the lexer reads it right.
@@ -68,9 +68,8 @@ public class RolexTableLayoutTests
     [MemberData(nameof(Tables))]
     public void Lexer_goes_where_the_table_says_for_every_kind_of_codepoint(string style, int[] table)
     {
-        _ = style;
         var states = ReadStates(table);
-        var dfa = new LexerDfa(table);
+        var dfa = style == "A1" ? LexerDfa.A1 : LexerDfa.R1C1;
 
         // The answer of a state can change only at the edge of a range, so the codepoints on both sides of
         // each edge stand for all of them.

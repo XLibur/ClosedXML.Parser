@@ -12,8 +12,9 @@ This project uses it for the formula lexer. ANTLR (`src/ClosedXML.ANTLR/FormulaL
 is the source of truth for the grammar; `tools/Antlr2Rolex` converts it to Rolex's regular
 expression format in `src/ClosedXML.Parser/Rolex/LexerA1.rl` and `LexerR1C1.rl` (see the
 root `README.md`, *Generate lexer*), and Rolex turns each of those into a table -
-`RolexA1Dfa.cs` and `RolexR1C1Dfa.cs` - that `RolexLexer.cs` walks at run time. It is about
-twice as fast as the ANTLR lexer.
+`RolexA1Dfa.cs` and `RolexR1C1Dfa.cs`. `LexerTables.cs` is built from those two, and is what
+`RolexLexer.cs` walks at run time (see the root `README.md`, *Build the lexer tables*). It is
+about twice as fast as the ANTLR lexer.
 
 ## What is in this folder
 
@@ -48,10 +49,10 @@ Rolex emits one flat `int[]` per lexer. A state starts at an offset and holds:
 * for each transition, the offset of the destination state, the number of ranges, and that
   many `(min, max)` pairs of code points, sorted by `min`.
 
-The start state is at offset 0. `RolexLexer.GetToken` walks it and stops looking at a
-transition's ranges once a code point is below one. The generated class also derives from a
-`TableTokenizer` and has a constructor over a `TextReader`; neither is used here, and
-`TableTokenizer.cs` holds stubs so the file compiles.
+The start state is at offset 0. `LexerTableBuilder` in the tests turns it into a dense table,
+with a row for each state and a column for each class of code points. The generated class also
+derives from a `TableTokenizer` and has a constructor over a `TextReader`; neither is used
+here, and `TableTokenizer.cs` holds stubs so the file compiles.
 
 Until [#69](https://github.com/XLibur/ClosedXML.Parser/issues/69) the tables were an object
 graph of `DfaEntry` and `DfaTransitionEntry`, which only a Rolex from 2020 could emit. That
