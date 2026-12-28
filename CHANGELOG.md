@@ -37,6 +37,9 @@ or Fixed.
 - A formula with non-ASCII text, such as a Cyrillic or a Japanese sheet name, is lexed about as fast as an ASCII one.
   The lexer looked up each non-ASCII character by a search through the ranges of a state, and now finds it in the
   same table as an ASCII character. A parse of such a formula takes about half the time it took.
+- The first parse in each reference style allocates about 90 KB, where it allocated about 320 KB, and is several
+  milliseconds faster. The lexer table is stored finished in the assembly, where it was built from the table Rolex
+  generates. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 ### Sheet names and quoting
 
