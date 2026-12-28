@@ -25,6 +25,11 @@ or Fixed.
 
 ### Formula parsers
 
+#### Added
+
+- `ReferenceArea.HasTwoCorners` says whether a reference was written with two corners. It tells `A1:A1` from `A1`, which
+  have the same cells and are still equal. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
+
 #### Changed
 
 - A formula with non-ASCII text, such as a Cyrillic or a Japanese sheet name, is lexed about as fast as an ASCII one.
@@ -32,6 +37,12 @@ or Fixed.
   same table as an ASCII character. A parse of such a formula takes about half the time it took.
 
 ### Sheet names and quoting
+
+#### Added
+
+- `NameUtils.AppendSheetPrefix` and `NameUtils.AppendSheetRangePrefix` write the prefix of a sheet or a 3D reference as
+  the library writes it, with its quotes, workbook index and `!`.
+  ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 #### Changed
 

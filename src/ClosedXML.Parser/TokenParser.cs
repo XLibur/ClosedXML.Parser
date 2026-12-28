@@ -363,7 +363,7 @@ internal static class TokenParser
         var i = 0;
         var rowCol1 = ParseR1C1Reference(token, ref i);
         if (i == token.Length)
-            return new ReferenceArea(rowCol1, rowCol1);
+            return new ReferenceArea(rowCol1);
 
         if (token[i++] != ':')
             throw Bug();
@@ -515,7 +515,7 @@ internal static class TokenParser
         if (i == input.Length)
         {
             // A1_CELL
-            return new ReferenceArea(cell, cell);
+            return new ReferenceArea(cell);
         }
 
         // A1_AREA, e.g. the reference of a bang reference `!A1:B2`
