@@ -44,6 +44,20 @@ The supplied context is passed to each applicable method on the AST factory.
 
 A formula that does not satisfy the grammar throws a `ParsingException`.
 
+To check formulas that can be wrong, such as the text a user types, use the `Try` methods. They report the same message
+and position as a result, without an exception:
+
+```csharp
+if (!FormulaParser<TScalarValue, TNode, TContext>
+        .TryCellFormulaA1("SUM(A1, 2", context, factory, out var node, out var error))
+{
+    Console.WriteLine($"{error.Position}: {error.Message}");
+}
+```
+
+`TryCellFormulaR1C1` does this for the R1C1 notation. `FormulaConverter` has `TryToR1C1`, `TryToA1`, `TryModifyA1` and
+`TryModifyR1C1`.
+
 ## Visualizer
 
 An interactive AST visualizer is available at:

@@ -25,6 +25,13 @@ or Fixed.
 
 ### Formula parsers
 
+#### Added
+
+- `FormulaParser.TryCellFormulaA1` and `TryCellFormulaR1C1` parse a formula that can be wrong, and
+  `FormulaConverter.TryToR1C1`, `TryToA1`, `TryModifyA1` and `TryModifyR1C1` convert or modify one. A refused formula
+  is a result, a `ParsingError` with the message and the position of the `ParsingException`, and no exception is thrown.
+  ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
+
 #### Changed
 
 - A formula with non-ASCII text, such as a Cyrillic or a Japanese sheet name, is lexed about as fast as an ASCII one.
