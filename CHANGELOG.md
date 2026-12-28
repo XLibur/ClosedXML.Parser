@@ -27,6 +27,9 @@ or Fixed.
 
 #### Added
 
+- `FormulaKey.TryWriteA1` writes a key that is the same for a formula filled down or right, so a caller can parse such a
+  formula once. It uses the lexer alone and takes about a third of the time of a conversion to R1C1.
+  ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 - `FormulaParser.TryCellFormulaA1` and `TryCellFormulaR1C1` parse a formula that can be wrong, and
   `FormulaConverter.TryToR1C1`, `TryToA1`, `TryModifyA1` and `TryModifyR1C1` convert or modify one. A refused formula
   is a result, a `ParsingError` with the message and the position of the `ParsingException`, and no exception is thrown.
