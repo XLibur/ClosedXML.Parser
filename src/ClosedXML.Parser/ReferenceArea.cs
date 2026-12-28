@@ -28,6 +28,16 @@ public readonly record struct ReferenceArea
     public ReferenceStyle Style => First.Style;
 
     /// <summary>
+    /// Does the reference have two corners, i.e. was it written with a colon? It tells <c>A1:A1</c> from <c>A1</c>,
+    /// which have the same <see cref="First"/> and <see cref="Second"/>. A row or a column span of
+    /// <em>A1</em> always has two (<c>A:A</c>), and one of <em>R1C1</em> can have one (<c>C1</c>).
+    /// </summary>
+    /// <remarks>
+    /// Two references that differ only in this are equal, because they refer to the same cells.
+    /// </remarks>
+    public bool HasTwoCorners { get; }
+
+    /// <summary>
     /// Is area a row span (e.g. <c>$5:7</c> in A1 or <c>R[7]</c>, <c>R7:R[9]</c>)?
     /// </summary>
     internal bool IsRowSpan => First.IsRow && Second.IsRow;
@@ -49,14 +59,23 @@ public readonly record struct ReferenceArea
 
         First = first;
         Second = second;
+        HasTwoCorners = true;
     }
 
     /// <summary>
     /// Create an area for a single reference.
     /// </summary>
     public ReferenceArea(RowCol rowCol)
-        : this(rowCol, rowCol)
     {
+        First = rowCol;
+        Second = rowCol;
+    }
+
+    private ReferenceArea(RowCol first, RowCol second, bool hasTwoCorners)
+    {
+        First = first;
+        Second = second;
+        HasTwoCorners = hasTwoCorners;
     }
 
     /// <summary>
@@ -90,6 +109,14 @@ public readonly record struct ReferenceArea
     }
 
     /// <summary>
+    /// Do both references have the same corners? <see cref="HasTwoCorners"/> doesn't count.
+    /// </summary>
+    public bool Equals(ReferenceArea other) => First == other.First && Second == other.Second;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(First, Second);
+
+    /// <summary>
     /// Render area in A1 notation. The content must be a valid content
     /// from A1 token. If both references are same, only one is converted
     /// to display string.
@@ -118,13 +145,8 @@ public readonly record struct ReferenceArea
     internal ReferenceArea ToR1C1(int anchorRow, int anchorCol)
     {
         var first = First.ToR1C1(anchorRow, anchorCol);
-        if (First != Second)
-        {
-            var second = Second.ToR1C1(anchorRow, anchorCol);
-            return new ReferenceArea(first, second);
-        }
-
-        return new ReferenceArea(first, first);
+        var second = First != Second ? Second.ToR1C1(anchorRow, anchorCol) : first;
+        return new ReferenceArea(first, second, HasTwoCorners);
     }
 
     /// <summary>
@@ -141,7 +163,7 @@ public readonly record struct ReferenceArea
         if (second is null)
             return null;
 
-        return new ReferenceArea(first.Value, second.Value);
+        return new ReferenceArea(first.Value, second.Value, HasTwoCorners);
     }
 
     internal StringBuilder Append(StringBuilder sb)

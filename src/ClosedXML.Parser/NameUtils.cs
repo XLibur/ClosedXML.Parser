@@ -303,6 +303,55 @@ public static class NameUtils
         return tableName.Length > 0 && !IsReference(tableName) && !StartsWithR1C1Reference(tableName);
     }
 
+    /// <summary>
+    /// Write the sheet prefix of a reference, with the quotes it needs and the <c>!</c> that ends it, e.g.
+    /// <c>Sheet1!</c>, <c>'New York'!</c> or <c>'[1]New York'!</c>.
+    /// </summary>
+    /// <param name="sb">Where the prefix is written.</param>
+    /// <param name="sheet">Name of the sheet, without quotes.</param>
+    /// <param name="workbookIndex">Index of the workbook the sheet is in, or <c>null</c> for this workbook.</param>
+    /// <returns>The <paramref name="sb"/>.</returns>
+    /// <exception cref="ArgumentException">No sheet can have the name, so the prefix would not read back.</exception>
+    public static StringBuilder AppendSheetPrefix(StringBuilder sb, string sheet, int? workbookIndex = null)
+    {
+        ArgumentNullException.ThrowIfNull(sb);
+        CheckSheetName(sheet, nameof(sheet));
+        CheckWorkbookIndex(workbookIndex);
+        return SheetPrefix.Sheet(sheet, workbookIndex).Append(sb);
+    }
+
+    /// <summary>
+    /// Write the sheet prefix of a 3D reference, with the quotes it needs and the <c>!</c> that ends it, e.g.
+    /// <c>Sheet1:Sheet3!</c>, <c>'Jan 1:Jan 31'!</c> or <c>[1]Sheet1:Sheet3!</c>.
+    /// </summary>
+    /// <param name="sb">Where the prefix is written.</param>
+    /// <param name="firstSheet">Name of the first sheet, without quotes.</param>
+    /// <param name="lastSheet">Name of the last sheet, without quotes.</param>
+    /// <param name="workbookIndex">Index of the workbook the sheets are in, or <c>null</c> for this workbook.</param>
+    /// <returns>The <paramref name="sb"/>.</returns>
+    /// <exception cref="ArgumentException">No sheet can have one of the names, so the prefix would not read back.</exception>
+    public static StringBuilder AppendSheetRangePrefix(StringBuilder sb, string firstSheet, string lastSheet, int? workbookIndex = null)
+    {
+        ArgumentNullException.ThrowIfNull(sb);
+        CheckSheetName(firstSheet, nameof(firstSheet));
+        CheckSheetName(lastSheet, nameof(lastSheet));
+        CheckWorkbookIndex(workbookIndex);
+        return SheetPrefix.Range(firstSheet, lastSheet, workbookIndex).Append(sb);
+    }
+
+    private static void CheckSheetName(string sheet, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(sheet, parameter);
+        if (!IsSheetNameValid(sheet.AsSpan()))
+            throw new ArgumentException($"No sheet can have the name '{sheet}'.", parameter);
+    }
+
+    private static void CheckWorkbookIndex(int? workbookIndex)
+    {
+        if (workbookIndex < 0)
+            throw new ArgumentOutOfRangeException(nameof(workbookIndex), workbookIndex, "A workbook index can't be negative.");
+    }
+
     internal static bool IsNameValid(ReadOnlySpan<char> name)
     {
         if (name.Length is < 1 or > 255)

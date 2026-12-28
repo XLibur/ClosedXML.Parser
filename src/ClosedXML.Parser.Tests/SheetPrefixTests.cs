@@ -63,6 +63,45 @@ public class SheetPrefixTests
     }
 
     /// <summary>
+    /// The public writer gives the text that a conversion writes, for a name of each kind.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AwkwardSheetNames))]
+    public void A_public_written_prefix_is_the_one_a_conversion_writes(string sheet)
+    {
+        var quoted = sheet.Replace("'", "''");
+
+        AssertWritten($"'{quoted}'!", NameUtils.AppendSheetPrefix(new StringBuilder(), sheet));
+        AssertWritten($"'[7]{quoted}'!", NameUtils.AppendSheetPrefix(new StringBuilder(), sheet, 7));
+        AssertWritten($"'{quoted}:Last'!", NameUtils.AppendSheetRangePrefix(new StringBuilder(), sheet, "Last"));
+        AssertWritten($"'[7]First:{quoted}'!", NameUtils.AppendSheetRangePrefix(new StringBuilder(), "First", sheet, 7));
+
+        static void AssertWritten(string prefix, StringBuilder written)
+        {
+            Assert.Equal(FormulaConverter.ToA1(prefix + "R1C1", 1, 1), written.Append("$A$1").ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("'Jane")]
+    [InlineData("a:b")]
+    [InlineData("a?b")]
+    [InlineData("A name that is longer than a sheet")]
+    public void A_prefix_of_a_name_no_sheet_can_have_is_an_argument_error(string sheet)
+    {
+        Assert.Throws<ArgumentException>("sheet", () => NameUtils.AppendSheetPrefix(new StringBuilder(), sheet));
+        Assert.Throws<ArgumentException>("firstSheet", () => NameUtils.AppendSheetRangePrefix(new StringBuilder(), sheet, "Last"));
+        Assert.Throws<ArgumentException>("lastSheet", () => NameUtils.AppendSheetRangePrefix(new StringBuilder(), "First", sheet));
+    }
+
+    [Fact]
+    public void A_prefix_of_a_negative_workbook_is_an_argument_error()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("workbookIndex", () => NameUtils.AppendSheetPrefix(new StringBuilder(), "Sheet1", -1));
+    }
+
+    /// <summary>
     /// The prefix is written without knowing the reference style of the formula it goes into, so the
     /// first sheet of a 3D reference must read back in both.
     /// </summary>

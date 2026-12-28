@@ -31,6 +31,8 @@ or Fixed.
   `FormulaConverter.TryToR1C1`, `TryToA1`, `TryModifyA1` and `TryModifyR1C1` convert or modify one. A refused formula
   is a result, a `ParsingError` with the message and the position of the `ParsingException`, and no exception is thrown.
   ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
+- `ReferenceArea.HasTwoCorners` says whether a reference was written with two corners. It tells `A1:A1` from `A1`, which
+  have the same cells and are still equal. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 #### Changed
 
@@ -42,6 +44,12 @@ or Fixed.
   generates. ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 ### Sheet names and quoting
+
+#### Added
+
+- `NameUtils.AppendSheetPrefix` and `NameUtils.AppendSheetRangePrefix` write the prefix of a sheet or a 3D reference as
+  the library writes it, with its quotes, workbook index and `!`.
+  ([#106](https://github.com/XLibur/ClosedXML.Parser/issues/106))
 
 #### Changed
 
