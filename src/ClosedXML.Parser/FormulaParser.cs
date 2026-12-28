@@ -1,4 +1,6 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using XLibur.Parser.Rolex;
@@ -72,18 +74,39 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// </summary>
     private int _nestingDepth;
 
+    /// <summary>
+    /// Why the formula is refused, once the parser knows that it is. See <see cref="Refuse(int, string)"/>.
+    /// </summary>
+    private ParsingError? _error;
+
+    /// <summary>
+    /// The lookahead of a refused formula. No rule takes it, so each one ends as soon as it looks.
+    /// </summary>
+    private const int RefusedSymbolId = -3;
+
     private FormulaParser()
     {
     }
 
     private static TNode Parse(string formula, TContext context, IAstFactory<TScalarValue, TNode, TContext> factory, IReferenceStyle style)
     {
+        if (!TryParse(formula, context, factory, style, out var node, out var error))
+            throw new ParsingException(error.Message, error.Position);
+
+        return node;
+    }
+
+    private static bool TryParse(string formula, TContext context, IAstFactory<TScalarValue, TNode, TContext> factory,
+        IReferenceStyle style, [MaybeNullWhen(false)] out TNode node, out ParsingError error)
+    {
         var parser = t_parser ?? new FormulaParser<TScalarValue, TNode, TContext>();
         t_parser = null;
         try
         {
             parser.Start(formula, context, factory, style);
-            return parser.Formula();
+            node = parser.Formula();
+            error = parser._error.GetValueOrDefault();
+            return parser._error is null;
         }
         finally
         {
@@ -116,6 +139,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         if (ReferenceEquals(_style, TokenParser.A1Style))
             SplitNameBeforeCell(trimmedFormula);
         _factory = factory;
+        _error = null;
         _args.Clear();
         _nestingDepth = 0;
         _tokenIndex = -1;
@@ -235,8 +259,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         _input = string.Empty;
         _context = default!;
         _factory = null!;
+        _error = null;
 
-        // A parse that throws leaves the arguments it had read in the buffer.
+        // A parse that throws or is refused leaves the arguments it had read in the buffer.
         _args.Clear();
         if (_args.Capacity > MaxKeptArguments)
             _args.Capacity = 0;
@@ -270,22 +295,53 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         return Parse(formula, context, factory, TokenParser.R1C1Style);
     }
 
+    /// <summary>
+    /// Parse a formula using A1 semantic for references. A formula that doesn't satisfy the grammar is reported
+    /// through <paramref name="error"/>, without an exception.
+    /// </summary>
+    /// <remarks>
+    /// The <paramref name="factory"/> can be called for the parts before the error, as it is by
+    /// <see cref="CellFormulaA1"/>. An exception it throws reaches the caller.
+    /// </remarks>
+    /// <param name="formula">Formula text that will be parsed.</param>
+    /// <param name="context">Context that is going to be passed to every method of the <paramref name="factory"/>.</param>
+    /// <param name="factory">Factory to create nodes of AST tree.</param>
+    /// <param name="node">The node of the whole formula, when it was parsed.</param>
+    /// <param name="error">Why the formula was refused, when it was.</param>
+    /// <returns><c>true</c> if the formula satisfies the grammar.</returns>
+    public static bool TryCellFormulaA1(string formula, TContext context, IAstFactory<TScalarValue, TNode, TContext> factory,
+        [MaybeNullWhen(false)] out TNode node, out ParsingError error)
+    {
+        return TryParse(formula, context, factory, TokenParser.A1Style, out node, out error);
+    }
+
+    /// <summary>
+    /// Parse a formula using R1C1 semantic for references. A formula that doesn't satisfy the grammar is reported
+    /// through <paramref name="error"/>, without an exception.
+    /// </summary>
+    /// <inheritdoc cref="TryCellFormulaA1"/>
+    public static bool TryCellFormulaR1C1(string formula, TContext context, IAstFactory<TScalarValue, TNode, TContext> factory,
+        [MaybeNullWhen(false)] out TNode node, out ParsingError error)
+    {
+        return TryParse(formula, context, factory, TokenParser.R1C1Style, out node, out error);
+    }
+
     private TNode Formula()
     {
         if (_tokens[_tokens.Count - 1].SymbolId == Token.ErrorSymbolId)
         {
             var index = _tokens[_tokens.Count - 1].StartIndex;
-            throw new ParsingException($"Unable to determine token for '{_input}' at index {index}.", index);
+            return RefuseAsIs(index, $"Unable to determine token for '{_input}' at index {index}.");
         }
 
         if (_la == Token.SPACE)
             Consume();
         var expression = Expression(false, out _);
-        if (_la != Token.EofSymbolId)
+        if (_error is null && _la != Token.EofSymbolId)
         {
             var parsedPart = _input.Substring(0, _tokenSource.StartIndex);
             var remainder = _input.Substring(_tokenSource.StartIndex);
-            throw new ParsingException($"The formula `{_input}` wasn't parsed correctly. The expression `{parsedPart}` was parsed, but the rest `{remainder}` wasn't.", _tokenSource.StartIndex);
+            return RefuseAsIs(_tokenSource.StartIndex, $"The formula `{_input}` wasn't parsed correctly. The expression `{parsedPart}` was parsed, but the rest `{remainder}` wasn't.");
         }
 
         return expression;
@@ -401,10 +457,12 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         }
 
         Consume();
-        EnterNesting();
+        isPureRef = false;
+        if (!EnterNesting())
+            return default!;
+
         var neutralAtom = PrefixAtomExpression(skipRangeUnion, out _);
         _nestingDepth--;
-        isPureRef = false;
         return _factory.Unary(_context, new SymbolRange(start, _tokenSource.StartIndex), op, neutralAtom);
     }
 
@@ -426,7 +484,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     {
         var start = _tokenSource.StartIndex;
         Consume();
-        EnterNesting();
+        if (!EnterNesting())
+            return default!;
+
         var operand = _la switch
         {
             Token.INTERSECT => ImplicitIntersection(skipRangeUnion),
@@ -512,7 +572,12 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 {
                     var start = _tokenSource.StartIndex;
                     Consume();
-                    EnterNesting();
+                    if (!EnterNesting())
+                    {
+                        isPureRef = false;
+                        return default!;
+                    }
+
                     var expression = Expression(false, out isPureRef);
                     _nestingDepth--;
                     Match(Token.CLOSE_BRACE);
@@ -770,7 +835,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 {
                     var start = _tokenSource.StartIndex;
                     Consume();
-                    EnterNesting();
+                    if (!EnterNesting())
+                        return default!;
+
                     var refExpression = RefExpression();
                     _nestingDepth--;
                     Match(Token.CLOSE_BRACE);
@@ -805,7 +872,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             case Token.BANG_NAME:
                 {
                     if (!TokenParser.TryParseBangName(_input.AsSpan(), _tokenSource, out var name))
-                        throw Error($"A name can't be TRUE or FALSE, so '!{name}' is not a bang name.");
+                        return Refuse($"A name can't be TRUE or FALSE, so '!{name}' is not a bang name.");
 
                     var start = _tokenSource.StartIndex;
                     Consume();
@@ -817,13 +884,14 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 {
                     var start = _tokenSource.StartIndex;
                     var prefix = SheetPrefix.ReadRange(_input.AsSpan(), _tokenSource);
-                    RequireSheetName(prefix.FirstSheet!, start);
-                    RequireSheetName(prefix.LastSheet!, start);
+                    if (!CheckSheetName(prefix.FirstSheet!, start) || !CheckSheetName(prefix.LastSheet!, start))
+                        return default!;
+
                     Consume();
 
                     var area = A1Reference();
                     if (area is null)
-                        throw UnexpectedTokenError(Token.A1_CELL, Token.A1_SPAN_REFERENCE);
+                        return RefuseToken(Token.A1_CELL, Token.A1_SPAN_REFERENCE);
 
                     var end = _tokenSource.StartIndex;
                     return prefix.BookIndex is not null
@@ -854,14 +922,16 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             case Token.INTRA_TABLE_REFERENCE:
                 {
                     var start = _tokenSource.StartIndex;
-                    TokenParser.ParseIntraTableReference(_input.AsSpan(), _tokenSource, out var specifics, out var firstColumn, out var lastColumn);
+                    if (!ReadIntraTableReference(out var specifics, out var firstColumn, out var lastColumn))
+                        return default!;
+
                     Consume();
                     var range = new SymbolRange(start, _tokenSource.StartIndex);
                     return _factory.StructureReference(_context, range, specifics, firstColumn, lastColumn ?? firstColumn);
                 }
         }
 
-        throw UnexpectedTokenError();
+        return RefuseToken();
     }
 
     private TNode RefConstantAtom()
@@ -905,8 +975,12 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         Consume();
         if (_la == Token.INTRA_TABLE_REFERENCE)
         {
-            RequireTableName(localName, start);
-            TokenParser.ParseIntraTableReference(_input.AsSpan(), _tokenSource, out var specifics, out var firstColumn, out var lastColumn);
+            if (!CheckTableName(localName, start))
+                return default!;
+
+            if (!ReadIntraTableReference(out var specifics, out var firstColumn, out var lastColumn))
+                return default!;
+
             Consume();
             var range = new SymbolRange(start, _tokenSource.StartIndex);
             return _factory.StructureReference(_context, range, localName, specifics, firstColumn, lastColumn ?? firstColumn);
@@ -921,18 +995,18 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             // TODO: Decouple book prefix from single sheet prefix
             var lastPrefix = SheetPrefix.ReadSingle(_input.AsSpan(), _tokenSource);
             if (lastPrefix.BookIndex is not null)
-                throw Error("External workbook not expected.");
+                return Refuse("External workbook not expected.");
 
             var lastSheetName = lastPrefix.FirstSheet!;
-            RequireSheetName(firstSheetName, start);
-            RequireSheetName(lastSheetName, _tokenSource.StartIndex);
+            if (!CheckSheetName(firstSheetName, start) || !CheckSheetName(lastSheetName, _tokenSource.StartIndex))
+                return default!;
 
             Consume(); // SINGLE_SHEET_PREFIX
 
             // After prefix, there must be A1Reference
             var area = A1Reference();
             if (area is null)
-                throw UnexpectedTokenError(Token.A1_CELL, Token.A1_SPAN_REFERENCE);
+                return RefuseToken(Token.A1_CELL, Token.A1_SPAN_REFERENCE);
 
             var end = _tokenSource.StartIndex;
             return _factory.Reference3D(_context, new SymbolRange(start, end), firstSheetName, lastSheetName, area.Value);
@@ -956,12 +1030,18 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         }
 
         var externalNameToken = _tokenSource;
-        Match(Token.NAME);
+        if (!Match(Token.NAME))
+            return default!;
+
         var externalName = TokenParser.ParseName(_input.AsSpan(), externalNameToken);
         if (_la == Token.INTRA_TABLE_REFERENCE)
         {
-            RequireTableName(externalName, start);
-            TokenParser.ParseIntraTableReference(_input.AsSpan(), _tokenSource, out var specifics, out var firstColumn, out var lastColumn);
+            if (!CheckTableName(externalName, start))
+                return default!;
+
+            if (!ReadIntraTableReference(out var specifics, out var firstColumn, out var lastColumn))
+                return default!;
+
             Consume();
             var range = new SymbolRange(start, _tokenSource.StartIndex);
             return _factory.ExternalStructureReference(_context, range, bookPrefix, externalName, specifics, firstColumn, lastColumn ?? firstColumn);
@@ -980,8 +1060,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
         // The prefix of a DDE reference is an application and a topic rather than a
         // sheet, and only the token after it says which this is.
-        if (_la != Token.DDE_ITEM)
-            RequireSheetName(sheetName, start);
+        if (_la != Token.DDE_ITEM && !CheckSheetName(sheetName, start))
+            return default!;
 
         var area = A1Reference();
         if (area is not null)
@@ -1004,7 +1084,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         if (_la == Token.DDE_ITEM)
         {
             if (!prefix.TryGetDdeLink(out var application, out var topic))
-                throw Error($"A dynamic data exchange item must follow a book prefix or an 'application|topic' prefix, but the prefix is '{_input.Substring(sheetPrefix.StartIndex, sheetPrefix.Length)}'.");
+                return Refuse($"A dynamic data exchange item must follow a book prefix or an 'application|topic' prefix, but the prefix is '{_input.Substring(sheetPrefix.StartIndex, sheetPrefix.Length)}'.");
 
             var item = TokenParser.ParseDdeItem(_input.AsSpan(), _tokenSource);
             Consume();
@@ -1013,7 +1093,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
 
         // name_reference
         var nameToken = _tokenSource;
-        Match(Token.NAME);
+        if (!Match(Token.NAME))
+            return default!;
+
         var name = TokenParser.ParseName(_input.AsSpan(), nameToken);
         var range = new SymbolRange(start, _tokenSource.StartIndex);
         return prefix.BookIndex is null
@@ -1082,7 +1164,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 return _factory.ArrayNode(_context, new SymbolRange(start, _tokenSource.StartIndex), rows, columns, arrayElements);
 
             default:
-                throw UnexpectedTokenError();
+                return RefuseToken();
         }
     }
 
@@ -1097,7 +1179,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             Consume();
             var nextRowSize = ConstantListRow(elements);
             if (nextRowSize != rowSize)
-                throw Error("Rows of an array don't have same size.");
+                Refuse("Rows of an array don't have same size.");
 
             height++;
         }
@@ -1149,7 +1231,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             case Token.MINUS:
                 Consume();
                 if (_la != Token.NUMERICAL_CONSTANT)
-                    throw UnexpectedTokenError(Token.NUMERICAL_CONSTANT);
+                {
+                    RefuseToken(Token.NUMERICAL_CONSTANT);
+                    return default!;
+                }
 
                 var negativeNumberValue = -ParseNumber(GetCurrentToken());
                 Consume();
@@ -1160,7 +1245,10 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             case Token.PLUS:
                 Consume();
                 if (_la != Token.NUMERICAL_CONSTANT)
-                    throw UnexpectedTokenError(Token.NUMERICAL_CONSTANT);
+                {
+                    RefuseToken(Token.NUMERICAL_CONSTANT);
+                    return default!;
+                }
 
                 var positiveNumberValue = ParseNumber(GetCurrentToken());
                 Consume();
@@ -1183,7 +1271,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 break;
 
             default:
-                throw UnexpectedTokenError();
+                RefuseToken();
+                return default!;
         }
 
         return value;
@@ -1234,7 +1323,9 @@ public class FormulaParser<TScalarValue, TNode, TContext>
             else
             {
                 // Path for a non-blank argument.
-                EnterNesting();
+                if (!EnterNesting())
+                    return;
+
                 var arg = Expression(true, out _);
                 _nestingDepth--;
                 _args.Add(arg);
@@ -1245,7 +1336,8 @@ public class FormulaParser<TScalarValue, TNode, TContext>
                 }
 
                 // Each argument must be followed by a comma.
-                Match(Token.COMMA);
+                if (!Match(Token.COMMA))
+                    return;
             }
         }
     }
@@ -1262,16 +1354,22 @@ public class FormulaParser<TScalarValue, TNode, TContext>
         return args;
     }
 
-    private void Match(int expected)
+    /// <returns><c>false</c> if the formula is refused, because it has another token here.</returns>
+    private bool Match(int expected)
     {
         if (_la != expected)
-            throw UnexpectedTokenError(expected);
+        {
+            RefuseToken(expected);
+            return false;
+        }
 
         Consume();
+        return true;
     }
 
     private void Consume()
     {
+        Debug.Assert(_error is null, "A rule read on after the formula was refused.");
         _tokenSource = _tokens[++_tokenIndex];
         _la = _tokenSource.SymbolId;
     }
@@ -1482,10 +1580,13 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// <param name="sheet">The name the prefix gives the sheet.</param>
     /// <param name="startIndex">Where the prefix holding the name starts, which the parser may have
     /// read past by the time it knows the prefix names a sheet.</param>
-    private void RequireSheetName(string sheet, int startIndex)
+    private bool CheckSheetName(string sheet, int startIndex)
     {
-        if (!NameUtils.IsSheetNameValid(sheet.AsSpan()))
-            throw Error(startIndex, $"A sheet name is 1 to 31 characters long and holds none of * / : ? [ \\ ], so '{sheet}' doesn't name a sheet.");
+        if (NameUtils.IsSheetNameValid(sheet.AsSpan()))
+            return true;
+
+        Refuse(startIndex, $"A sheet name is 1 to 31 characters long and holds none of * / : ? [ \\ ], so '{sheet}' doesn't name a sheet.");
+        return false;
     }
 
     /// <summary>
@@ -1494,20 +1595,26 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// </summary>
     /// <param name="table">The table name the reference gives.</param>
     /// <param name="startIndex">Where the reference starts.</param>
-    private void RequireTableName(string table, int startIndex)
+    private bool CheckTableName(string table, int startIndex)
     {
-        if (!NameUtils.IsTableNameValid(table.AsSpan()))
-            throw Error(startIndex, $"A table name doesn't start like an R1C1 reference (R, C, RC, R1, C2x), so '{table}' doesn't name a table.");
+        if (NameUtils.IsTableNameValid(table.AsSpan()))
+            return true;
+
+        Refuse(startIndex, $"A table name doesn't start like an R1C1 reference (R, C, RC, R1, C2x), so '{table}' doesn't name a table.");
+        return false;
     }
 
-    private Exception UnexpectedTokenError(params int[] expectedToken)
+    private TNode RefuseToken(params int[] expectedToken)
     {
-        return Error($"Unexpected token {GetLaTokenName()}, expected one of {string.Join(",", expectedToken.Select(GetTokenName))}.");
+        // The lookahead of a formula refused before has no name.
+        return _error is null
+            ? Refuse($"Unexpected token {GetLaTokenName()}, expected one of {string.Join(",", expectedToken.Select(GetTokenName))}.")
+            : default!;
     }
 
-    private Exception UnexpectedTokenError()
+    private TNode RefuseToken()
     {
-        return Error($"Unexpected token {GetLaTokenName()}.");
+        return _error is null ? Refuse($"Unexpected token {GetLaTokenName()}.") : default!;
     }
 
     /// <summary>
@@ -1516,7 +1623,7 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Every caller pairs this with a decrement once the nested part is parsed. A formula that
+    /// Every caller pairs this with a decrement once the nested part is parsed. A factory that
     /// throws in between leaves the count standing, which costs nothing: <see cref="Start"/> sets
     /// it back to zero before the parser reads another formula.
     /// </para>
@@ -1526,24 +1633,58 @@ public class FormulaParser<TScalarValue, TNode, TContext>
     /// always fit.
     /// </para>
     /// </remarks>
-    /// <exception cref="ParsingException">The formula nests too deep.</exception>
-    private void EnterNesting()
+    /// <returns><c>false</c> if the formula is refused, because it nests too deep. The caller must not
+    /// descend.</returns>
+    private bool EnterNesting()
     {
         if (++_nestingDepth > MaxNestingDepth)
-            throw Error($"the formula nests deeper than the {MaxNestingDepth} levels a formula can have.");
+        {
+            Refuse($"the formula nests deeper than the {MaxNestingDepth} levels a formula can have.");
+            return false;
+        }
 
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw Error("the formula nests deeper than the stack of the thread can hold.");
+        {
+            Refuse("the formula nests deeper than the stack of the thread can hold.");
+            return false;
+        }
+
+        return true;
     }
 
-    private Exception Error(string message)
+    private bool ReadIntraTableReference(out StructuredReferenceArea area, out string? firstColumn, out string? lastColumn)
     {
-        return Error(_tokenSource.StartIndex, message);
+        if (TokenParser.TryParseIntraTableReference(_input.AsSpan(), _tokenSource, out area, out firstColumn, out lastColumn))
+            return true;
+
+        var start = _tokenSource.StartIndex;
+        RefuseAsIs(start, $"A structured reference at position {start} has an item with no column or keyword in it.");
+        return false;
     }
 
-    private Exception Error(int startIndex, string message)
+    private TNode Refuse(string message) => Refuse(_tokenSource.StartIndex, message);
+
+    /// <summary>
+    /// Refuse the formula. The parser doesn't throw, it runs out of rules to apply: no rule takes the lookahead
+    /// from here on, and the factory of the caller is not called again. A method that would read on without
+    /// looking at the lookahead has to return.
+    /// </summary>
+    /// <returns>A node that never reaches the caller of the parser.</returns>
+    private TNode Refuse(int startIndex, string message)
     {
-        return new ParsingException($"Error at char {startIndex} of '{_input}': {message}", startIndex);
+        return RefuseAsIs(startIndex, $"Error at char {startIndex} of '{_input}': {message}");
+    }
+
+    /// <summary>
+    /// <see cref="Refuse(int, string)"/> with a message that says where the error is.
+    /// </summary>
+    private TNode RefuseAsIs(int startIndex, string message)
+    {
+        // Only the first error is the reason, the ones after it come from giving up.
+        _error ??= new ParsingError(message, startIndex);
+        _factory = RefusedFactory<TScalarValue, TNode, TContext>.Instance;
+        _la = RefusedSymbolId;
+        return default!;
     }
 
     private ReadOnlySpan<char> GetCurrentToken()
