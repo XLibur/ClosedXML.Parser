@@ -75,6 +75,13 @@ internal class RolexLexer
         for (var i = 0; i < formula.Length;)
         {
             var (symbolId, length) = GetToken(formula, i, lexerDfa);
+            if (symbolId == Token.SPILL && IsSpaceBeforeError(formula, i, lexerDfa))
+            {
+                // Leave the '#' to the error.
+                symbolId = Token.SPACE;
+                length--;
+            }
+
             tokens.Add(new Token(symbolId, i, length));
             if (symbolId < 0)
             {
@@ -85,6 +92,21 @@ internal class RolexLexer
         }
 
         tokens.Add(Token.EofSymbol(formula.Length));
+    }
+
+    /// <summary>
+    /// Is the <c>SPILL</c> token at <paramref name="startIdx"/> really a space and the first character of an error
+    /// value, as in <c>A1 #REF!</c>? The token takes the whitespace before its <c>#</c>, so it is a longer match than
+    /// the space alone, and a lexer table can't look past it.
+    /// </summary>
+    /// <remarks>
+    /// A line break alone is not a <c>SPACE</c> token, so there has to be a space before the <c>#</c>.
+    /// </remarks>
+    internal static bool IsSpaceBeforeError(ReadOnlySpan<char> formula, int startIdx, LexerDfa lexerDfa)
+    {
+        var whitespaceLength = formula.Slice(startIdx).IndexOf('#');
+        return formula.Slice(startIdx, whitespaceLength).IndexOf(' ') >= 0 &&
+               GetToken(formula, startIdx + whitespaceLength, lexerDfa).SymbolId is Token.REF_CONSTANT or Token.NONREF_ERRORS;
     }
 
     private static int Next(ReadOnlySpan<char> input, ref int index)

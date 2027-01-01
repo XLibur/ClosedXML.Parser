@@ -150,6 +150,8 @@ CLOSE_CURLY: WHITESPACES '}' WHITESPACES;
 COMMA : WHITESPACES ',' WHITESPACES;
 SPACE: WHITESPACES ' ' WHITESPACES;
 INTERSECT: WHITESPACES '@' WHITESPACES;
+// The space of `A1 #REF!` is a SPACE, not the start of this token. The lexer can't look past the '#', so the code
+// that reads the tokens gives the '#' back to the error, see FormulaLexer.Spill.cs.
 SPILL: WHITESPACES '#' WHITESPACES;
 fragment OPEN_SQUARE: WHITESPACES '[' WHITESPACES;
 fragment CLOSE_SQUARE: WHITESPACES ']' WHITESPACES;
