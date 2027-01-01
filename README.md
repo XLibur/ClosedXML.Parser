@@ -1,16 +1,32 @@
 # XLibur.ClosedXML.Parser
 
-ClosedParser parses Excel formulas, in the form stored in OOXML workbooks, into an abstract syntax tree (AST) suitable for evaluation and transformation.
+Parse Excel formulas into an abstract syntax tree (AST) for evaluation, analysis or transformation in .NET.
 
-The official source for Excel formula grammar is [MS-XLSX](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2c5dee00-eff2-4b22-92b6-0738acd4475e), section 2.2.2, **Formulas**.
+[Try the AST visualizer](https://xlibur.github.io/ClosedXML.Parser/) · [Quick start](#quick-start) · [Upgrade guide](Upgrade.md) · [Benchmarks](#performance)
 
-The grammar published in the specification cannot be used directly by a parser generator because it contains ambiguities and does not fully express operator precedence. A copy of the `v20221115` grammar is included under `docs/grammar`, together with an annotated version containing notes made during the original parser development.
+This fork of [ClosedXML.Parser](https://github.com/ClosedXML/ClosedXML.Parser) includes fixes and enhancements for [XLibur](https://github.com/XLibur/XLibur). Its distinct assembly name and namespace let you use it alongside ClosedXML and its parser in the same application.
+
+## Features
+
+- Parse formulas in **A1 and R1C1 notation** and convert between the two styles.
+- Build your own AST using a factory that receives the source range for each node.
+- Rename or remove sheets, tables and functions, or shift references while preserving unchanged formula text.
+- Report syntax errors with their position and message using the `Try` methods.
+
 
 ## Installation and usage
 
-Install the `XLibur.ClosedXML.Parser` NuGet package. To upgrade from an earlier major version, see [Upgrade.md](Upgrade.md).
+```sh
+dotnet add package XLibur.ClosedXML.Parser
+```
 
-The package targets .NET 8, .NET 10 and .NET 11, and requires .NET 8 or later. It has no external package dependencies. The assembly is `XLibur.ClosedXML.Parser.dll` and the namespace is `XLibur.Parser`, so the package can be used in the same application as upstream ClosedXML and its `ClosedXML.Parser`.
+| Package details | |
+|---|---|
+| Target frameworks | .NET 8, .NET 10 and .NET 11 |
+| Namespace | `XLibur.Parser` |
+| Assembly | `XLibur.ClosedXML.Parser.dll` |
+| External package dependencies | None |
+
 
 ### 1. Implement an AST factory
 
