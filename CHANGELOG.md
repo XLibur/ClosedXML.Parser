@@ -24,6 +24,16 @@ or Fixed.
 
 ## Unreleased
 
+### Formula parsers
+
+#### Fixed
+
+- The parser takes `#REF!` after the intersection operator, as in `COUNT(#REF! #REF!)` and `SUM(A1:B2 #REF!)`
+  ([#111](https://github.com/XLibur/ClosedXML.Parser/issues/111)). Excel writes such a formula when it deletes the cells
+  of the right operand, and opens a file that has one. The lexer read the space and the `#` as the spill operator. For the
+  same reason, a formula that starts with a space and an error, such as ` #N/A`, was refused, and is now taken. Another
+  error than `#REF!` after the operator, as in `A1 #N/A`, is still refused, as in Excel.
+
 ## v5.5.0 - 2026-12-28
 
 ### Formula parsers
